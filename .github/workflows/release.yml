@@ -32,8 +32,16 @@ jobs:
       - name: Decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          # --ignore-garbage tolerates line wrapping and stray bytes (e.g. a UTF-16
+          # BOM/null bytes left by PowerShell's default redirection) so the keystore
+          # decodes cleanly regardless of how the base64 secret was produced.
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/release.keystore"
+          # Fail early with a clear message if the result is not a valid keystore.
+          keytool -list -keystore "$RUNNER_TEMP/release.keystore" \
+            -storepass "$KEYSTORE_PASSWORD" >/dev/null \
+            || { echo "::error::Decoded keystore is invalid. Re-create the KEYSTORE_BASE64 secret from clean base64 (see README)."; exit 1; }
 
       - name: Build signed release APK
         env:

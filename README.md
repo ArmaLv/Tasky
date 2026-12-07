@@ -108,11 +108,18 @@ keystore or password is ever committed. Set this up once:
    base64 release.keystore > release.keystore.base64   # Linux or macOS
    ```
 
-   On Windows PowerShell:
+   On Windows PowerShell, copy the base64 straight to the clipboard so no file
+   encoding can corrupt it, then paste it into the secret:
 
    ```powershell
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore")) > release.keystore.base64
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore")) | Set-Clipboard
    ```
+
+   Do not use `> file.txt` redirection in Windows PowerShell for this: it writes
+   UTF-16 with a byte order mark, which makes the decoded keystore invalid on the
+   runner (`Tag number over 30 is not supported`). If you prefer a file, write it
+   explicitly as ASCII with no newline:
+   `... | Out-File -Encoding ascii -NoNewline release.keystore.base64`.
 
 3. In the GitHub repository, open Settings, then Secrets and variables, then Actions, and add
    four repository secrets:
