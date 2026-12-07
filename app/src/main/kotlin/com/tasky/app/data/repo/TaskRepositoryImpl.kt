@@ -41,6 +41,10 @@ class TaskRepositoryImpl @Inject constructor(
         listDao.delete(list)
     }
 
+    override suspend fun reorderLists(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id -> listDao.setPosition(id, index) }
+    }
+
     override fun observeTasks(listId: Long): Flow<List<TaskWithProgress>> =
         taskDao.observeTasksForList(listId)
 
@@ -82,6 +86,10 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun deleteTask(task: Task) {
         reminderScheduler.cancel(task.id)
         taskDao.delete(task)
+    }
+
+    override suspend fun reorderTasks(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id -> taskDao.setPosition(id, index) }
     }
 
     override suspend fun snapshotTask(id: Long): TaskWithSubtasks? =

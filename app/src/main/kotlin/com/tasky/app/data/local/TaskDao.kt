@@ -70,6 +70,9 @@ interface TaskDao {
     @Query("UPDATE tasks SET isDone = :done, completedAt = :completedAt WHERE id = :id")
     suspend fun setDone(id: Long, done: Boolean, completedAt: Long?)
 
+    @Query("UPDATE tasks SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Int)
+
     @Delete
     suspend fun delete(task: Task)
 

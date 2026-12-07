@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -38,7 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +56,8 @@ import com.tasky.app.data.model.TaskWithProgress
 import com.tasky.app.ui.components.EmptyState
 import com.tasky.app.ui.components.TaskRow
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +72,22 @@ fun TasksScreen(
     val scope = rememberCoroutineScope()
     var sortMenuOpen by remember { mutableStateOf(false) }
     var completedExpanded by rememberSaveable { mutableStateOf(false) }
+
+    // Local, mutable copy of the active tasks so drag-reorder can update order live; it is
+    // re-synced whenever the persisted order changes.
+    val lazyListState = rememberLazyListState()
+    val activeItems = remember { mutableStateListOf<TaskWithProgress>() }
+    LaunchedEffect(state.active) {
+        activeItems.clear()
+        activeItems.addAll(state.active)
+    }
+    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        val fromIdx = activeItems.indexOfFirst { it.task.id == from.key }
+        val toIdx = activeItems.indexOfFirst { it.task.id == to.key }
+        if (fromIdx in activeItems.indices && toIdx in activeItems.indices) {
+            activeItems.add(toIdx, activeItems.removeAt(fromIdx))
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -119,29 +140,39 @@ fun TasksScreen(
             )
         } else {
             LazyColumn(
+                state = lazyListState,
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     top = 8.dp, bottom = 96.dp,
                 ),
             ) {
-                items(state.active, key = { it.task.id }) { item ->
-                    SwipeableTaskRow(
-                        item = item,
-                        onToggleDone = { done -> viewModel.toggleDone(item.task, done) },
-                        onClick = { onOpenTask(item.task.id) },
-                        onDelete = {
-                            viewModel.deleteTask(item.task)
-                            scope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "Task deleted",
-                                    actionLabel = "Undo",
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    viewModel.undoDelete()
+                items(activeItems, key = { it.task.id }) { item ->
+                    ReorderableItem(reorderableState, key = item.task.id) { isDragging ->
+                        SwipeableTaskRow(
+                            item = item,
+                            dragHandle = Modifier.longPressDraggableHandle(
+                                enabled = state.sort == TaskSort.MANUAL,
+                                onDragStopped = {
+                                    viewModel.reorderTasks(activeItems.map { it.task.id })
+                                },
+                            ),
+                            dragging = isDragging,
+                            onToggleDone = { done -> viewModel.toggleDone(item.task, done) },
+                            onClick = { onOpenTask(item.task.id) },
+                            onDelete = {
+                                viewModel.deleteTask(item.task)
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = "Task deleted",
+                                        actionLabel = "Undo",
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        viewModel.undoDelete()
+                                    }
                                 }
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
 
                 if (state.completed.isNotEmpty()) {
@@ -191,6 +222,8 @@ private fun SwipeableTaskRow(
     onToggleDone: (Boolean) -> Unit,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    dragHandle: Modifier = Modifier,
+    dragging: Boolean = false,
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -220,9 +253,14 @@ private fun SwipeableTaskRow(
             }
         },
     ) {
+        val background = if (dragging) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
         Box(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.surface)
+            modifier = dragHandle
+                .background(background)
                 .clickable { onClick() },
         ) {
             TaskRow(item = item, onToggleDone = onToggleDone)

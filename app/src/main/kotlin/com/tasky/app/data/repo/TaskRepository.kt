@@ -15,6 +15,8 @@ interface TaskRepository {
     suspend fun createList(name: String, colorSeed: Int): Long
     suspend fun renameList(list: TaskList, newName: String)
     suspend fun deleteList(list: TaskList)
+    /** Persist a new list ordering; [orderedIds] is the lists top-to-bottom. */
+    suspend fun reorderLists(orderedIds: List<Long>)
 
     // Tasks
     fun observeTasks(listId: Long): Flow<List<TaskWithProgress>>
@@ -24,6 +26,8 @@ interface TaskRepository {
     suspend fun upsertTask(task: Task): Long
     suspend fun setTaskDone(task: Task, done: Boolean)
     suspend fun deleteTask(task: Task)
+    /** Persist a new task ordering within a list; [orderedIds] is the tasks top-to-bottom. */
+    suspend fun reorderTasks(orderedIds: List<Long>)
 
     /** Captures a task and its subtasks so a swipe-delete can be undone. */
     suspend fun snapshotTask(id: Long): TaskWithSubtasks?

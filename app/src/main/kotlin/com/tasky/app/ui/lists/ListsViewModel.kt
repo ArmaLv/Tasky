@@ -41,4 +41,8 @@ class ListsViewModel @Inject constructor(
     fun deleteList(list: TaskList) {
         viewModelScope.launch { repository.deleteList(list) }
     }
+
+    fun reorderLists(orderedIds: List<Long>) {
+        viewModelScope.launch { repository.reorderLists(orderedIds) }
+    }
 }

@@ -71,6 +71,10 @@ class TasksViewModel @Inject constructor(
         sort.value = option
     }
 
+    fun reorderTasks(orderedIds: List<Long>) {
+        viewModelScope.launch { repository.reorderTasks(orderedIds) }
+    }
+
     fun toggleDone(task: Task, done: Boolean) {
         viewModelScope.launch { repository.setTaskDone(task, done) }
     }

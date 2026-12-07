@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,8 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +58,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tasky.app.data.model.ListWithCount
 import com.tasky.app.data.model.TaskList
 import com.tasky.app.ui.theme.ListSeedColors
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +73,21 @@ fun ListsScreen(
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<TaskList?>(null) }
     var deleting by remember { mutableStateOf<TaskList?>(null) }
+
+    // Local, mutable copy so lists can be dragged into a new order, re-synced from the DB.
+    val gridState = rememberLazyGridState()
+    val listItems = remember { mutableStateListOf<ListWithCount>() }
+    LaunchedEffect(state.lists) {
+        listItems.clear()
+        listItems.addAll(state.lists)
+    }
+    val reorderableState = rememberReorderableLazyGridState(gridState) { from, to ->
+        val fromIdx = listItems.indexOfFirst { it.id == from.key }
+        val toIdx = listItems.indexOfFirst { it.id == to.key }
+        if (fromIdx in listItems.indices && toIdx in listItems.indices) {
+            listItems.add(toIdx, listItems.removeAt(fromIdx))
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -97,19 +117,28 @@ fun ListsScreen(
             )
         } else {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Adaptive(minSize = 160.dp),
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(state.lists, key = { it.id }) { item ->
-                    ListCard(
-                        item = item,
-                        onClick = { onOpenList(item.id) },
-                        onRename = { renaming = item.list },
-                        onDelete = { deleting = item.list },
-                    )
+                items(listItems, key = { it.id }) { item ->
+                    ReorderableItem(reorderableState, key = item.id) { isDragging ->
+                        ListCard(
+                            item = item,
+                            dragging = isDragging,
+                            dragHandle = Modifier.longPressDraggableHandle(
+                                onDragStopped = {
+                                    viewModel.reorderLists(listItems.map { it.id })
+                                },
+                            ),
+                            onClick = { onOpenList(item.id) },
+                            onRename = { renaming = item.list },
+                            onDelete = { deleting = item.list },
+                        )
+                    }
                 }
             }
         }
@@ -164,14 +193,18 @@ private fun ListCard(
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    dragHandle: Modifier = Modifier,
+    dragging: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val accent = Color(item.colorSeed)
 
     Card(
         onClick = onClick,
+        modifier = dragHandle,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest
+            else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
         shape = RoundedCornerShape(20.dp),
     ) {

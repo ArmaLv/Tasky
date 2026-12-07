@@ -64,6 +64,17 @@ class TaskRepositoryImplTest {
     }
 
     @Test
+    fun `reorderTasks assigns positions by index`() = runTest {
+        val a = repository.upsertTask(Task(listId = 1, title = "A"))
+        val b = repository.upsertTask(Task(listId = 1, title = "B"))
+        val c = repository.upsertTask(Task(listId = 1, title = "C"))
+        repository.reorderTasks(listOf(c, a, b))
+        assertThat(taskDao.store.getValue(c).position).isEqualTo(0)
+        assertThat(taskDao.store.getValue(a).position).isEqualTo(1)
+        assertThat(taskDao.store.getValue(b).position).isEqualTo(2)
+    }
+
+    @Test
     fun `restore re-inserts the task and its subtasks`() = runTest {
         val snapshot = TaskWithSubtasks(
             task = Task(id = 42, listId = 1, title = "Party"),
@@ -125,6 +136,10 @@ private class FakeTaskDao : TaskDao {
         store[id]?.let { store[id] = it.copy(isDone = done, completedAt = completedAt) }
     }
 
+    override suspend fun setPosition(id: Long, position: Int) {
+        store[id]?.let { store[id] = it.copy(position = position) }
+    }
+
     override suspend fun delete(task: Task) { store.remove(task.id) }
 
     override suspend fun deleteById(id: Long) { store.remove(id) }
@@ -164,5 +179,8 @@ private class FakeListDao : ListDao {
         return id
     }
     override suspend fun update(list: TaskList) { store[list.id] = list }
+    override suspend fun setPosition(id: Long, position: Int) {
+        store[id]?.let { store[id] = it.copy(position = position) }
+    }
     override suspend fun delete(list: TaskList) { store.remove(list.id) }
 }
