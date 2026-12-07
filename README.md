@@ -102,36 +102,44 @@ keystore or password is ever committed. Set this up once:
      -keyalg RSA -keysize 2048 -validity 10000
    ```
 
-2. Base64 encode the keystore so it can be stored as a secret:
+2. Add four repository secrets. The most reliable way is the GitHub CLI, which sets each value
+   directly through the API with no file, clipboard, or editor in between (run from the folder
+   that holds `release.keystore`):
 
    ```bash
-   base64 release.keystore > release.keystore.base64   # Linux or macOS
+   gh secret set KEYSTORE_BASE64 --body "$(base64 -w0 release.keystore)"   # Linux or macOS
+   gh secret set KEYSTORE_PASSWORD
+   gh secret set KEY_ALIAS
+   gh secret set KEY_PASSWORD
    ```
 
-   On Windows PowerShell, copy the base64 straight to the clipboard so no file
-   encoding can corrupt it, then paste it into the secret:
+   On Windows PowerShell:
 
    ```powershell
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore")) | Set-Clipboard
+   gh secret set KEYSTORE_BASE64 --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore")))
+   gh secret set KEYSTORE_PASSWORD
+   gh secret set KEY_ALIAS
+   gh secret set KEY_PASSWORD
    ```
 
-   Do not use `> file.txt` redirection in Windows PowerShell for this: it writes
-   UTF-16 with a byte order mark, which makes the decoded keystore invalid on the
-   runner (`Tag number over 30 is not supported`). If you prefer a file, write it
-   explicitly as ASCII with no newline:
-   `... | Out-File -Encoding ascii -NoNewline release.keystore.base64`.
+   The three commands without `--body` prompt for the value so it is not echoed.
 
-3. In the GitHub repository, open Settings, then Secrets and variables, then Actions, and add
-   four repository secrets:
+   If you set `KEYSTORE_BASE64` by hand in the web UI instead, make sure the base64 is clean,
+   single stream text. In particular, do not produce it with `> file.txt` redirection in Windows
+   PowerShell: that writes UTF-16 with a byte order mark, which makes the decoded keystore invalid
+   on the runner (`Tag number over 30 is not supported`). The release workflow validates the
+   decoded keystore and fails early with a clear message if the secret is not clean.
+
+   The four secrets are:
 
    | Secret | Value |
    | --- | --- |
-   | `KEYSTORE_BASE64` | contents of `release.keystore.base64` |
+   | `KEYSTORE_BASE64` | base64 of `release.keystore` |
    | `KEYSTORE_PASSWORD` | the keystore (store) password |
    | `KEY_ALIAS` | the key alias (for example `tasky`) |
    | `KEY_PASSWORD` | the key password |
 
-4. Bump `versionCode` and `versionName` in [`app/build.gradle.kts`](app/build.gradle.kts), commit,
+3. Bump `versionCode` and `versionName` in [`app/build.gradle.kts`](app/build.gradle.kts), commit,
    then tag and push:
 
    ```bash
