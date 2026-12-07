@@ -1,0 +1,170 @@
+package com.tasky.app.ui.edit
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tasky.app.data.model.ListWithCount
+import com.tasky.app.data.model.Priority
+import com.tasky.app.data.model.Subtask
+import com.tasky.app.data.model.Task
+import com.tasky.app.data.repo.TaskRepository
+import com.tasky.app.ui.navigation.Destinations
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** One editable subtask row. [id] is null for a subtask not yet persisted. */
+data class SubtaskDraft(
+    val id: Long? = null,
+    val title: String,
+    val isDone: Boolean = false,
+)
+
+data class TaskEditUiState(
+    val isNew: Boolean = true,
+    val title: String = "",
+    val notes: String = "",
+    val priority: Priority = Priority.NORMAL,
+    val dueAt: Long? = null,
+    val reminderAt: Long? = null,
+    val listId: Long = 0,
+    val subtasks: List<SubtaskDraft> = emptyList(),
+    val availableLists: List<ListWithCount> = emptyList(),
+    val loaded: Boolean = false,
+) {
+    val canSave: Boolean get() = title.isNotBlank() && listId != 0L
+}
+
+@HiltViewModel
+class TaskEditViewModel @Inject constructor(
+    private val repository: TaskRepository,
+    savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+
+    private val taskId: Long =
+        checkNotNull(savedStateHandle.get<String>(Destinations.ARG_TASK_ID)).toLong()
+    private val initialListId: Long =
+        checkNotNull(savedStateHandle.get<String>(Destinations.ARG_LIST_ID)).toLong()
+
+    private val originalSubtaskIds = mutableSetOf<Long>()
+
+    private val _state = MutableStateFlow(TaskEditUiState(isNew = taskId == 0L, listId = initialListId))
+    val state: StateFlow<TaskEditUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val lists = repository.observeLists().first()
+            if (taskId != 0L) {
+                repository.observeTask(taskId).first()?.let { tws ->
+                    originalSubtaskIds.addAll(tws.subtasks.map { it.id })
+                    _state.value = _state.value.copy(
+                        isNew = false,
+                        title = tws.task.title,
+                        notes = tws.task.notes,
+                        priority = tws.task.priority,
+                        dueAt = tws.task.dueAt,
+                        reminderAt = tws.task.reminderAt,
+                        listId = tws.task.listId,
+                        subtasks = tws.subtasks
+                            .sortedBy { it.position }
+                            .map { SubtaskDraft(it.id, it.title, it.isDone) },
+                    )
+                }
+            }
+            _state.value = _state.value.copy(availableLists = lists, loaded = true)
+        }
+    }
+
+    fun onTitleChange(value: String) { _state.value = _state.value.copy(title = value) }
+    fun onNotesChange(value: String) { _state.value = _state.value.copy(notes = value) }
+    fun onPriorityChange(value: Priority) { _state.value = _state.value.copy(priority = value) }
+    fun onListChange(value: Long) { _state.value = _state.value.copy(listId = value) }
+    fun onDueChange(value: Long?) {
+        // A reminder is pinned to the due time: moving the due date moves it; clearing it removes it.
+        val reminderOn = _state.value.reminderAt != null
+        _state.value = _state.value.copy(
+            dueAt = value,
+            reminderAt = if (value != null && reminderOn) value else null,
+        )
+    }
+
+    fun setReminderEnabled(enabled: Boolean) {
+        val due = _state.value.dueAt
+        _state.value = _state.value.copy(reminderAt = if (enabled && due != null) due else null)
+    }
+
+    fun addSubtask(title: String) {
+        if (title.isBlank()) return
+        _state.value = _state.value.copy(
+            subtasks = _state.value.subtasks + SubtaskDraft(title = title.trim()),
+        )
+    }
+
+    fun toggleSubtask(index: Int, done: Boolean) {
+        _state.value = _state.value.copy(
+            subtasks = _state.value.subtasks.mapIndexed { i, s ->
+                if (i == index) s.copy(isDone = done) else s
+            },
+        )
+    }
+
+    fun editSubtaskTitle(index: Int, title: String) {
+        _state.value = _state.value.copy(
+            subtasks = _state.value.subtasks.mapIndexed { i, s ->
+                if (i == index) s.copy(title = title) else s
+            },
+        )
+    }
+
+    fun removeSubtask(index: Int) {
+        _state.value = _state.value.copy(
+            subtasks = _state.value.subtasks.filterIndexed { i, _ -> i != index },
+        )
+    }
+
+    /** Saves the task and its subtasks, then invokes [onSaved] with the resolved task id. */
+    fun save(onSaved: (Long) -> Unit) {
+        val s = _state.value
+        if (!s.canSave) return
+        viewModelScope.launch {
+            val task = Task(
+                id = taskId,
+                listId = s.listId,
+                title = s.title.trim(),
+                notes = s.notes.trim(),
+                priority = s.priority,
+                dueAt = s.dueAt,
+                reminderAt = s.reminderAt,
+            )
+            val savedId = repository.upsertTask(task)
+
+            val keptIds = mutableSetOf<Long>()
+            s.subtasks.filter { it.title.isNotBlank() }.forEachIndexed { index, draft ->
+                val subtask = Subtask(
+                    id = draft.id ?: 0L,
+                    taskId = savedId,
+                    title = draft.title.trim(),
+                    isDone = draft.isDone,
+                    position = index,
+                )
+                val id = repository.upsertSubtask(subtask)
+                keptIds.add(if (draft.id != null) draft.id else id)
+            }
+            (originalSubtaskIds - keptIds).forEach { repository.deleteSubtaskById(it) }
+
+            onSaved(savedId)
+        }
+    }
+
+    fun delete(onDeleted: () -> Unit) {
+        if (taskId == 0L) { onDeleted(); return }
+        viewModelScope.launch {
+            repository.getTask(taskId)?.let { repository.deleteTask(it) }
+            onDeleted()
+        }
+    }
+}

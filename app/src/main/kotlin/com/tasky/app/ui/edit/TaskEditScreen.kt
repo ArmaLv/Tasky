@@ -1,0 +1,359 @@
+package com.tasky.app.ui.edit
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tasky.app.data.model.Priority
+import com.tasky.app.ui.util.DueDate
+import java.util.Calendar
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TaskEditScreen(
+    onDone: () -> Unit,
+    viewModel: TaskEditViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var pendingDateMillis by remember { mutableStateOf<Long?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* Reminder is kept regardless; a denied permission just suppresses the notification. */ }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (state.isNew) "New task" else "Edit task") },
+                navigationIcon = {
+                    IconButton(onClick = onDone) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Cancel")
+                    }
+                },
+                actions = {
+                    if (!state.isNew) {
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete")
+                        }
+                    }
+                    TextButton(
+                        onClick = { viewModel.save { onDone() } },
+                        enabled = state.canSave,
+                    ) { Text("Save") }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OutlinedTextField(
+                value = state.title,
+                onValueChange = viewModel::onTitleChange,
+                label = { Text("Title") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = state.notes,
+                onValueChange = viewModel::onNotesChange,
+                label = { Text("Notes") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            ListPickerField(
+                lists = state.availableLists.map { it.id to it.name },
+                selectedId = state.listId,
+                onSelect = viewModel::onListChange,
+            )
+
+            Text("Priority", style = MaterialTheme.typography.labelLarge)
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val options = listOf(Priority.LOW, Priority.NORMAL, Priority.HIGH)
+                options.forEachIndexed { index, priority ->
+                    SegmentedButton(
+                        selected = state.priority == priority,
+                        onClick = { viewModel.onPriorityChange(priority) },
+                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    ) {
+                        Text(priority.name.lowercase().replaceFirstChar { it.uppercase() })
+                    }
+                }
+            }
+
+            // Due date
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Due date", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (state.dueAt == null) "None"
+                        else DueDate.label(state.dueAt),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (state.dueAt != null) {
+                    IconButton(onClick = { viewModel.onDueChange(null) }) {
+                        Icon(Icons.Outlined.Clear, contentDescription = "Clear due date")
+                    }
+                }
+                TextButton(onClick = { showDatePicker = true }) {
+                    Text(if (state.dueAt == null) "Set" else "Change")
+                }
+            }
+
+            // Reminder
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Remind me", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = when {
+                            state.dueAt == null -> "Set a due date to enable reminders"
+                            state.reminderAt != null -> "Notifies at the due time"
+                            else -> "Off"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.reminderAt != null,
+                    enabled = state.dueAt != null,
+                    onCheckedChange = { enabled ->
+                        viewModel.setReminderEnabled(enabled)
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                )
+            }
+
+            // Subtasks
+            Text("Subtasks", style = MaterialTheme.typography.labelLarge)
+            state.subtasks.forEachIndexed { index, subtask ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = subtask.isDone,
+                        onCheckedChange = { viewModel.toggleSubtask(index, it) },
+                    )
+                    OutlinedTextField(
+                        value = subtask.title,
+                        onValueChange = { viewModel.editSubtaskTitle(index, it) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        textStyle = if (subtask.isDone) {
+                            MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.LineThrough)
+                        } else {
+                            MaterialTheme.typography.bodyLarge
+                        },
+                    )
+                    IconButton(onClick = { viewModel.removeSubtask(index) }) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Remove subtask")
+                    }
+                }
+            }
+            AddSubtaskField(onAdd = viewModel::addSubtask)
+
+            Box(modifier = Modifier.padding(bottom = 24.dp))
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = state.dueAt ?: System.currentTimeMillis(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDateMillis = datePickerState.selectedDateMillis
+                    showDatePicker = false
+                    showTimePicker = true
+                }) { Text("Next") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = state.dueAt ?: System.currentTimeMillis()
+        }
+        val timeState = rememberTimePickerState(
+            initialHour = cal.get(Calendar.HOUR_OF_DAY),
+            initialMinute = cal.get(Calendar.MINUTE),
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Due time") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val base = pendingDateMillis ?: System.currentTimeMillis()
+                    val result = Calendar.getInstance().apply {
+                        timeInMillis = base
+                        set(Calendar.HOUR_OF_DAY, timeState.hour)
+                        set(Calendar.MINUTE, timeState.minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                    viewModel.onDueChange(result)
+                    showTimePicker = false
+                }) { Text("Set") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete task?") },
+            text = { Text("This task will be permanently removed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    viewModel.delete { onDone() }
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListPickerField(
+    lists: List<Pair<Long, String>>,
+    selectedId: Long,
+    onSelect: (Long) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedName = lists.firstOrNull { it.first == selectedId }?.second ?: "Select a list"
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = selectedName,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("List") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            lists.forEach { (id, name) ->
+                DropdownMenuItem(
+                    text = { Text(name) },
+                    onClick = {
+                        onSelect(id)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddSubtaskField(onAdd: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Add subtask") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = {
+                onAdd(text)
+                text = ""
+            },
+            enabled = text.isNotBlank(),
+        ) {
+            Icon(Icons.Outlined.Add, contentDescription = "Add subtask")
+        }
+    }
+}

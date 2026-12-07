@@ -1,0 +1,168 @@
+package com.tasky.app.data.repo
+
+import com.google.common.truth.Truth.assertThat
+import com.tasky.app.data.local.ListDao
+import com.tasky.app.data.local.SubtaskDao
+import com.tasky.app.data.local.TaskDao
+import com.tasky.app.data.model.ListWithCount
+import com.tasky.app.data.model.Subtask
+import com.tasky.app.data.model.Task
+import com.tasky.app.data.model.TaskList
+import com.tasky.app.data.model.TaskWithProgress
+import com.tasky.app.data.model.TaskWithSubtasks
+import com.tasky.app.reminder.ReminderScheduler
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Test
+
+class TaskRepositoryImplTest {
+
+    private lateinit var scheduler: RecordingScheduler
+    private lateinit var taskDao: FakeTaskDao
+    private lateinit var subtaskDao: FakeSubtaskDao
+    private lateinit var repository: TaskRepositoryImpl
+
+    @Before
+    fun setUp() {
+        scheduler = RecordingScheduler()
+        taskDao = FakeTaskDao()
+        subtaskDao = FakeSubtaskDao()
+        repository = TaskRepositoryImpl(FakeListDao(), taskDao, subtaskDao, scheduler)
+    }
+
+    @Test
+    fun `upserting a new task with a reminder schedules it`() = runTest {
+        val id = repository.upsertTask(
+            Task(listId = 1, title = "Milk", reminderAt = 9_999_999_999),
+        )
+        assertThat(taskDao.store).containsKey(id)
+        assertThat(scheduler.scheduled).contains(id)
+    }
+
+    @Test
+    fun `upserting a task without a reminder cancels any existing one`() = runTest {
+        val id = repository.upsertTask(Task(listId = 1, title = "Bread"))
+        assertThat(scheduler.cancelled).contains(id)
+    }
+
+    @Test
+    fun `completing a task cancels its reminder`() = runTest {
+        val id = repository.upsertTask(Task(listId = 1, title = "Eggs", reminderAt = 9_999_999_999))
+        val task = taskDao.store.getValue(id)
+        repository.setTaskDone(task, true)
+        assertThat(scheduler.cancelled).contains(id)
+    }
+
+    @Test
+    fun `deleting a task cancels its reminder`() = runTest {
+        val id = repository.upsertTask(Task(listId = 1, title = "Butter", reminderAt = 9_999_999_999))
+        repository.deleteTask(taskDao.store.getValue(id))
+        assertThat(scheduler.cancelled).contains(id)
+        assertThat(taskDao.store).doesNotContainKey(id)
+    }
+
+    @Test
+    fun `restore re-inserts the task and its subtasks`() = runTest {
+        val snapshot = TaskWithSubtasks(
+            task = Task(id = 42, listId = 1, title = "Party"),
+            subtasks = listOf(
+                Subtask(id = 1, taskId = 42, title = "Cake"),
+                Subtask(id = 2, taskId = 42, title = "Balloons"),
+            ),
+        )
+        repository.restoreTask(snapshot)
+        assertThat(taskDao.store).containsKey(42L)
+        assertThat(subtaskDao.store.values.map { it.title })
+            .containsExactly("Cake", "Balloons")
+    }
+}
+
+private class RecordingScheduler : ReminderScheduler {
+    val scheduled = mutableListOf<Long>()
+    val cancelled = mutableListOf<Long>()
+    override fun schedule(task: Task) { scheduled.add(task.id) }
+    override fun cancel(taskId: Long) { cancelled.add(taskId) }
+}
+
+private class FakeTaskDao : TaskDao {
+    val store = linkedMapOf<Long, Task>()
+    private var nextId = 1L
+
+    override fun observeTasksForList(listId: Long): Flow<List<TaskWithProgress>> =
+        flowOf(store.values.filter { it.listId == listId }.map { TaskWithProgress(it, 0, 0) })
+
+    override fun searchTasks(query: String): Flow<List<TaskWithProgress>> =
+        flowOf(emptyList())
+
+    override fun observeTaskWithSubtasks(id: Long): Flow<TaskWithSubtasks?> =
+        flowOf(store[id]?.let { TaskWithSubtasks(it) })
+
+    override suspend fun getTaskWithSubtasks(id: Long): TaskWithSubtasks? =
+        store[id]?.let { TaskWithSubtasks(it) }
+
+    override suspend fun getTask(id: Long): Task? = store[id]
+
+    override suspend fun getTasksForList(listId: Long): List<Task> =
+        store.values.filter { it.listId == listId }
+
+    override suspend fun getTasksWithPendingReminders(): List<Task> =
+        store.values.filter { it.reminderAt != null && !it.isDone }
+
+    override suspend fun nextPosition(listId: Long): Int =
+        store.values.filter { it.listId == listId }.maxOfOrNull { it.position + 1 } ?: 0
+
+    override suspend fun insert(task: Task): Long {
+        val id = if (task.id == 0L) nextId++ else task.id
+        store[id] = task.copy(id = id)
+        return id
+    }
+
+    override suspend fun update(task: Task) { store[task.id] = task }
+
+    override suspend fun setDone(id: Long, done: Boolean, completedAt: Long?) {
+        store[id]?.let { store[id] = it.copy(isDone = done, completedAt = completedAt) }
+    }
+
+    override suspend fun delete(task: Task) { store.remove(task.id) }
+
+    override suspend fun deleteById(id: Long) { store.remove(id) }
+}
+
+private class FakeSubtaskDao : SubtaskDao {
+    val store = linkedMapOf<Long, Subtask>()
+    private var nextId = 1L
+
+    override suspend fun nextPosition(taskId: Long): Int =
+        store.values.filter { it.taskId == taskId }.maxOfOrNull { it.position + 1 } ?: 0
+
+    override suspend fun insert(subtask: Subtask): Long {
+        val id = if (subtask.id == 0L) nextId++ else subtask.id
+        store[id] = subtask.copy(id = id)
+        return id
+    }
+
+    override suspend fun update(subtask: Subtask) { store[subtask.id] = subtask }
+    override suspend fun setDone(id: Long, done: Boolean) {
+        store[id]?.let { store[id] = it.copy(isDone = done) }
+    }
+    override suspend fun delete(subtask: Subtask) { store.remove(subtask.id) }
+    override suspend fun deleteById(id: Long) { store.remove(id) }
+}
+
+private class FakeListDao : ListDao {
+    val store = linkedMapOf<Long, TaskList>()
+    private var nextId = 1L
+    override fun observeListsWithCounts(): Flow<List<ListWithCount>> = flowOf(emptyList())
+    override fun observeList(id: Long): Flow<TaskList?> = flowOf(store[id])
+    override suspend fun getList(id: Long): TaskList? = store[id]
+    override suspend fun nextPosition(): Int = store.values.maxOfOrNull { it.position + 1 } ?: 0
+    override suspend fun insert(list: TaskList): Long {
+        val id = if (list.id == 0L) nextId++ else list.id
+        store[id] = list.copy(id = id)
+        return id
+    }
+    override suspend fun update(list: TaskList) { store[list.id] = list }
+    override suspend fun delete(list: TaskList) { store.remove(list.id) }
+}
