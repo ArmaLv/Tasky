@@ -11,3 +11,9 @@ local.properties
 *.apk
 *.aab
 /app/build
+
+# Signing material must never be committed
+*.keystore
+*.jks
+*.keystore.base64
+keystore.properties
