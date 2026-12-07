@@ -24,6 +24,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default package list includes the obsolete "tools" package, which was
+          # removed from Google's repository and makes sdkmanager fail. Request only
+          # supported packages; AGP downloads the platform and build-tools it needs.
+          packages: platform-tools
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -69,6 +74,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default package list includes the obsolete "tools" package, which was
+          # removed from Google's repository and makes sdkmanager fail. Request only
+          # supported packages; AGP downloads the platform and build-tools it needs.
+          packages: platform-tools
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
