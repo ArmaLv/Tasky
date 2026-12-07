@@ -10,7 +10,7 @@ import com.tasky.app.data.model.TaskList
 @Database(
     entities = [TaskList::class, Task::class, Subtask::class],
     version = 1,
-    exportSchema = false,
+    exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class TaskyDatabase : RoomDatabase() {

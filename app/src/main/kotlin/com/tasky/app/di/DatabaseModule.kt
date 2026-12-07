@@ -6,6 +6,7 @@ import com.tasky.app.data.local.ListDao
 import com.tasky.app.data.local.SubtaskDao
 import com.tasky.app.data.local.TaskDao
 import com.tasky.app.data.local.TaskyDatabase
+import com.tasky.app.data.local.TaskyMigrations
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -21,7 +22,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): TaskyDatabase =
         Room.databaseBuilder(context, TaskyDatabase::class.java, TaskyDatabase.NAME)
-            .fallbackToDestructiveMigration()
+            .addMigrations(*TaskyMigrations.ALL)
             .build()
 
     @Provides

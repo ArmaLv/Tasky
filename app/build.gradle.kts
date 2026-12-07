@@ -21,6 +21,16 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Room exports each schema version to /schemas so migrations can be written and tested.
+    ksp {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
+
+    sourceSets {
+        // Make the exported schemas available to instrumented tests (MigrationTestHelper).
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+
     signingConfigs {
         // Release signing is driven by environment variables so no secrets live in the repo.
         // When KEYSTORE_FILE is unset (local debug builds, the CI build job) this config is
@@ -108,6 +118,7 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.reorderable)
 
     // Unit tests
     testImplementation(libs.junit)
