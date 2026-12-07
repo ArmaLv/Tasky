@@ -1,11 +1,21 @@
 package com.tasky.app.data.local
 
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * All Room migrations, applied in order. Add one entry per schema version bump and keep the
  * exported JSON under /schemas so [androidx.room.testing.MigrationTestHelper] can validate them.
  */
 object TaskyMigrations {
-    val ALL: Array<Migration> = arrayOf()
+
+    /** v1 -> v2: add recurrence fields to tasks. */
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'NONE'")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN recurrenceInterval INTEGER NOT NULL DEFAULT 1")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
 }

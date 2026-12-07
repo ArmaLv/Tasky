@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tasky.app.data.model.ListWithCount
 import com.tasky.app.data.model.Priority
+import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.data.model.Subtask
 import com.tasky.app.data.model.Task
 import com.tasky.app.data.repo.TaskRepository
@@ -31,6 +32,8 @@ data class TaskEditUiState(
     val priority: Priority = Priority.NORMAL,
     val dueAt: Long? = null,
     val reminderAt: Long? = null,
+    val recurrence: RecurrenceRule = RecurrenceRule.NONE,
+    val recurrenceInterval: Int = 1,
     val listId: Long = 0,
     val subtasks: List<SubtaskDraft> = emptyList(),
     val availableLists: List<ListWithCount> = emptyList(),
@@ -68,6 +71,8 @@ class TaskEditViewModel @Inject constructor(
                         priority = tws.task.priority,
                         dueAt = tws.task.dueAt,
                         reminderAt = tws.task.reminderAt,
+                        recurrence = tws.task.recurrence,
+                        recurrenceInterval = tws.task.recurrenceInterval,
                         listId = tws.task.listId,
                         subtasks = tws.subtasks
                             .sortedBy { it.position }
@@ -83,6 +88,16 @@ class TaskEditViewModel @Inject constructor(
     fun onNotesChange(value: String) { _state.value = _state.value.copy(notes = value) }
     fun onPriorityChange(value: Priority) { _state.value = _state.value.copy(priority = value) }
     fun onListChange(value: Long) { _state.value = _state.value.copy(listId = value) }
+    fun onRecurrenceChange(value: RecurrenceRule) {
+        _state.value = _state.value.copy(
+            recurrence = value,
+            // Reset to a sane interval when switching off/on so the field never shows a stale value.
+            recurrenceInterval = if (value == RecurrenceRule.NONE) 1 else _state.value.recurrenceInterval.coerceAtLeast(1),
+        )
+    }
+    fun onIntervalChange(value: Int) {
+        _state.value = _state.value.copy(recurrenceInterval = value.coerceIn(1, 365))
+    }
     fun onDueChange(value: Long?) {
         // A reminder is pinned to the due time: moving the due date moves it; clearing it removes it.
         val reminderOn = _state.value.reminderAt != null
@@ -139,6 +154,8 @@ class TaskEditViewModel @Inject constructor(
                 priority = s.priority,
                 dueAt = s.dueAt,
                 reminderAt = s.reminderAt,
+                recurrence = if (s.dueAt != null) s.recurrence else RecurrenceRule.NONE,
+                recurrenceInterval = s.recurrenceInterval,
             )
             val savedId = repository.upsertTask(task)
 

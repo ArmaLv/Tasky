@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChecklistRtl
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.data.model.TaskWithProgress
 import com.tasky.app.ui.theme.PriorityHigh
 import com.tasky.app.ui.util.DueDate
@@ -63,7 +65,8 @@ fun TaskRow(
             }
 
             val dueState = DueDate.state(task.dueAt)
-            if (dueState != DueState.NONE || item.subtaskTotal > 0) {
+            val repeats = task.recurrence != RecurrenceRule.NONE
+            if (dueState != DueState.NONE || item.subtaskTotal > 0 || repeats) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -105,6 +108,24 @@ fun TaskRow(
                             )
                             Text(
                                 text = "${item.subtaskDone}/${item.subtaskTotal}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (repeats) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Repeat,
+                                contentDescription = "Repeats",
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = task.recurrence.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

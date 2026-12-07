@@ -5,8 +5,10 @@ import com.tasky.app.data.local.SubtaskDao
 import com.tasky.app.data.local.TaskDao
 import com.tasky.app.data.model.ListWithCount
 import com.tasky.app.data.model.Subtask
+import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.data.model.Task
 import com.tasky.app.data.model.TaskList
+import com.tasky.app.data.model.nextOccurrence
 import com.tasky.app.data.model.TaskWithProgress
 import com.tasky.app.data.model.TaskWithSubtasks
 import com.tasky.app.reminder.ReminderScheduler
@@ -75,6 +77,25 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setTaskDone(task: Task, done: Boolean) {
+        // Completing a recurring task rolls it forward to the next occurrence instead of
+        // marking it done, so a repeating chore keeps coming back.
+        if (done && task.recurrence != RecurrenceRule.NONE && task.dueAt != null) {
+            val nextDue = task.recurrence.nextOccurrence(task.dueAt, task.recurrenceInterval)
+            val nextReminder = task.reminderAt?.let {
+                task.recurrence.nextOccurrence(it, task.recurrenceInterval)
+            }
+            val advanced = task.copy(
+                isDone = false,
+                completedAt = null,
+                dueAt = nextDue,
+                reminderAt = nextReminder,
+            )
+            taskDao.update(advanced)
+            if (nextReminder != null) reminderScheduler.schedule(advanced)
+            else reminderScheduler.cancel(task.id)
+            return
+        }
+
         taskDao.setDone(task.id, done, if (done) System.currentTimeMillis() else null)
         if (done) {
             reminderScheduler.cancel(task.id)

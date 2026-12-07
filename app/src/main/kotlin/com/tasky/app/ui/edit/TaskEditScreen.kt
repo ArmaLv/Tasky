@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tasky.app.data.model.Priority
+import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.ui.util.DueDate
 import java.util.Calendar
 
@@ -189,6 +190,16 @@ fun TaskEditScreen(
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     },
+                )
+            }
+
+            // Repeat (only meaningful with a due date to roll forward from)
+            if (state.dueAt != null) {
+                RecurrenceField(
+                    recurrence = state.recurrence,
+                    interval = state.recurrenceInterval,
+                    onRecurrenceChange = viewModel::onRecurrenceChange,
+                    onIntervalChange = viewModel::onIntervalChange,
                 )
             }
 
@@ -330,6 +341,75 @@ private fun ListPickerField(
                         expanded = false
                     },
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecurrenceField(
+    recurrence: RecurrenceRule,
+    interval: Int,
+    onRecurrenceChange: (RecurrenceRule) -> Unit,
+    onIntervalChange: (Int) -> Unit,
+) {
+    Text("Repeat", style = MaterialTheme.typography.labelLarge)
+    var expanded by remember { mutableStateOf(false) }
+    val options = RecurrenceRule.entries
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = recurrence.label,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Frequency") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { rule ->
+                DropdownMenuItem(
+                    text = { Text(rule.label) },
+                    onClick = {
+                        onRecurrenceChange(rule)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+
+    if (recurrence != RecurrenceRule.NONE) {
+        val unit = when (recurrence) {
+            RecurrenceRule.DAILY -> "day"
+            RecurrenceRule.WEEKLY -> "week"
+            RecurrenceRule.MONTHLY -> "month"
+            RecurrenceRule.YEARLY -> "year"
+            RecurrenceRule.NONE -> ""
+        }
+        val plural = if (interval == 1) unit else unit + "s"
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Every", style = MaterialTheme.typography.bodyLarge)
+            IconButton(
+                onClick = { onIntervalChange(interval - 1) },
+                enabled = interval > 1,
+            ) { Text("-", style = MaterialTheme.typography.titleLarge) }
+            Text(
+                text = "$interval $plural",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            IconButton(onClick = { onIntervalChange(interval + 1) }) {
+                Text("+", style = MaterialTheme.typography.titleLarge)
             }
         }
     }

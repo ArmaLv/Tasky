@@ -31,6 +31,10 @@ data class Task(
     val dueAt: Long? = null,
     /** Reminder fire time as epoch millis, or null if no reminder. */
     val reminderAt: Long? = null,
+    /** How this task repeats; NONE means it does not. */
+    val recurrence: RecurrenceRule = RecurrenceRule.NONE,
+    /** Repeat every N units of [recurrence] (e.g. every 2 weeks). */
+    val recurrenceInterval: Int = 1,
     val position: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
