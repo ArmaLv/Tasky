@@ -86,6 +86,56 @@ Every push to `main` and every pull request runs the CI workflow in
   APK and the reports as artifacts
 - an instrumented test job that boots an emulator and runs the on device tests
 
+## Releases
+
+Pushing a tag that starts with `v` (for example `v1.0.0`) triggers the release workflow in
+[`.github/workflows/release.yml`](.github/workflows/release.yml). It builds a signed release APK
+and publishes a GitHub Release with the APK attached and auto generated notes.
+
+Signing happens on the CI runner from a keystore you provide through repository secrets, so no
+keystore or password is ever committed. Set this up once:
+
+1. Generate an upload keystore (keep the resulting file private and backed up):
+
+   ```bash
+   keytool -genkeypair -v -keystore release.keystore -alias tasky \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+2. Base64 encode the keystore so it can be stored as a secret:
+
+   ```bash
+   base64 release.keystore > release.keystore.base64   # Linux or macOS
+   ```
+
+   On Windows PowerShell:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore")) > release.keystore.base64
+   ```
+
+3. In the GitHub repository, open Settings, then Secrets and variables, then Actions, and add
+   four repository secrets:
+
+   | Secret | Value |
+   | --- | --- |
+   | `KEYSTORE_BASE64` | contents of `release.keystore.base64` |
+   | `KEYSTORE_PASSWORD` | the keystore (store) password |
+   | `KEY_ALIAS` | the key alias (for example `tasky`) |
+   | `KEY_PASSWORD` | the key password |
+
+4. Bump `versionCode` and `versionName` in [`app/build.gradle.kts`](app/build.gradle.kts), commit,
+   then tag and push:
+
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+The build reads the keystore through environment variables. When those variables are absent (any
+local build, or the regular CI build job) the release signing config is skipped, so day to day
+builds are unaffected.
+
 ## Project structure
 
 ```
