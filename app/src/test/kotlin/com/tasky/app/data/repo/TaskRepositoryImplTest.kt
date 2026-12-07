@@ -5,6 +5,7 @@ import com.tasky.app.data.local.ListDao
 import com.tasky.app.data.local.SubtaskDao
 import com.tasky.app.data.local.TaskDao
 import com.tasky.app.data.model.ListWithCount
+import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.data.model.Subtask
 import com.tasky.app.data.model.Task
 import com.tasky.app.data.model.TaskList
@@ -72,6 +73,46 @@ class TaskRepositoryImplTest {
         assertThat(taskDao.store.getValue(c).position).isEqualTo(0)
         assertThat(taskDao.store.getValue(a).position).isEqualTo(1)
         assertThat(taskDao.store.getValue(b).position).isEqualTo(2)
+    }
+
+    @Test
+    fun `completing a recurring task rolls it forward instead of finishing it`() = runTest {
+        val due = 1_000_000_000_000L
+        val id = repository.upsertTask(
+            Task(
+                listId = 1,
+                title = "Water plants",
+                dueAt = due,
+                recurrence = RecurrenceRule.DAILY,
+                recurrenceInterval = 2,
+            ),
+        )
+        repository.setTaskDone(taskDao.store.getValue(id), true)
+        val rolled = taskDao.store.getValue(id)
+        assertThat(rolled.isDone).isFalse()
+        assertThat(rolled.completedAt).isNull()
+        // Two days later (2-day interval).
+        assertThat(rolled.dueAt).isEqualTo(due + 2 * 24 * 60 * 60 * 1000L)
+    }
+
+    @Test
+    fun `snoozing moves the reminder forward and reschedules`() = runTest {
+        val id = repository.upsertTask(
+            Task(listId = 1, title = "Call", reminderAt = 9_999_999_999),
+        )
+        scheduler.scheduled.clear()
+        repository.snoozeReminder(id, 123_456_789_000L)
+        assertThat(taskDao.store.getValue(id).reminderAt).isEqualTo(123_456_789_000L)
+        assertThat(scheduler.scheduled).contains(id)
+    }
+
+    @Test
+    fun `snoozing a completed task does nothing`() = runTest {
+        val id = repository.upsertTask(Task(listId = 1, title = "Done", isDone = true))
+        scheduler.scheduled.clear()
+        repository.snoozeReminder(id, 123_456_789_000L)
+        assertThat(taskDao.store.getValue(id).reminderAt).isNull()
+        assertThat(scheduler.scheduled).isEmpty()
     }
 
     @Test

@@ -174,7 +174,7 @@ fun TaskEditScreen(
                     Text(
                         text = when {
                             state.dueAt == null -> "Set a due date to enable reminders"
-                            state.reminderAt != null -> "Notifies at the due time"
+                            state.reminderAt != null -> "On"
                             else -> "Off"
                         },
                         style = MaterialTheme.typography.bodyMedium,
@@ -190,6 +190,13 @@ fun TaskEditScreen(
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     },
+                )
+            }
+
+            if (state.reminderAt != null) {
+                ReminderLeadField(
+                    leadMinutes = state.reminderLeadMinutes,
+                    onLeadChange = viewModel::onReminderLeadChange,
                 )
             }
 
@@ -338,6 +345,56 @@ private fun ListPickerField(
                     text = { Text(name) },
                     onClick = {
                         onSelect(id)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Reminder lead-time options: label shown to the user mapped to minutes before the due time. */
+private val REMINDER_LEAD_OPTIONS = listOf(
+    0 to "At time of event",
+    10 to "10 minutes before",
+    30 to "30 minutes before",
+    60 to "1 hour before",
+    1440 to "1 day before",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderLeadField(
+    leadMinutes: Int,
+    onLeadChange: (Int) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = REMINDER_LEAD_OPTIONS.firstOrNull { it.first == leadMinutes }?.second
+        ?: "$leadMinutes minutes before"
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Notify") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            REMINDER_LEAD_OPTIONS.forEach { (minutes, label) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        onLeadChange(minutes)
                         expanded = false
                     },
                 )

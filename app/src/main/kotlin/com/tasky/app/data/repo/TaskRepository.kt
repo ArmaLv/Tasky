@@ -42,4 +42,7 @@ interface TaskRepository {
 
     // Reminders maintenance (e.g. after reboot)
     suspend fun rescheduleAllReminders()
+
+    /** Moves a task's reminder to [untilMillis] and reschedules it (used by notification snooze). */
+    suspend fun snoozeReminder(taskId: Long, untilMillis: Long)
 }

@@ -142,4 +142,12 @@ class TaskRepositoryImpl @Inject constructor(
             task.reminderAt?.let { reminderScheduler.schedule(task) }
         }
     }
+
+    override suspend fun snoozeReminder(taskId: Long, untilMillis: Long) {
+        val task = taskDao.getTask(taskId) ?: return
+        if (task.isDone) return
+        val snoozed = task.copy(reminderAt = untilMillis)
+        taskDao.update(snoozed)
+        reminderScheduler.schedule(snoozed)
+    }
 }

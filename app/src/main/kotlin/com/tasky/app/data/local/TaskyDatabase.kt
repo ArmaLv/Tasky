@@ -9,7 +9,7 @@ import com.tasky.app.data.model.TaskList
 
 @Database(
     entities = [TaskList::class, Task::class, Subtask::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

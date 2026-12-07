@@ -55,6 +55,31 @@ class MigrationTest {
     }
 
     @Test
+    @Throws(IOException::class)
+    fun migrate2To3_addsReminderLeadColumnWithDefault() {
+        helper.createDatabase(dbName, 2).use { db ->
+            db.execSQL(
+                "INSERT INTO lists (id, name, colorSeed, position, createdAt) " +
+                    "VALUES (1, 'Chores', 0, 0, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO tasks (id, listId, title, notes, isDone, priority, dueAt, " +
+                    "reminderAt, recurrence, recurrenceInterval, position, createdAt, completedAt) " +
+                    "VALUES (1, 1, 'Vacuum', '', 0, 'NORMAL', 100, 100, 'WEEKLY', 1, 0, 0, NULL)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(dbName, 3, true, TaskyMigrations.MIGRATION_2_3)
+
+        helper.runMigrationsAndValidate(dbName, 3, true).query(
+            "SELECT reminderLeadMinutes FROM tasks WHERE id = 1",
+        ).use { cursor ->
+            assertThat(cursor.moveToFirst()).isTrue()
+            assertThat(cursor.getInt(0)).isEqualTo(0)
+        }
+    }
+
+    @Test
     fun migratedDatabase_opensThroughRoom() {
         helper.createDatabase(dbName, 1).close()
 

@@ -32,6 +32,7 @@ data class TaskEditUiState(
     val priority: Priority = Priority.NORMAL,
     val dueAt: Long? = null,
     val reminderAt: Long? = null,
+    val reminderLeadMinutes: Int = 0,
     val recurrence: RecurrenceRule = RecurrenceRule.NONE,
     val recurrenceInterval: Int = 1,
     val listId: Long = 0,
@@ -71,6 +72,7 @@ class TaskEditViewModel @Inject constructor(
                         priority = tws.task.priority,
                         dueAt = tws.task.dueAt,
                         reminderAt = tws.task.reminderAt,
+                        reminderLeadMinutes = tws.task.reminderLeadMinutes,
                         recurrence = tws.task.recurrence,
                         recurrenceInterval = tws.task.recurrenceInterval,
                         listId = tws.task.listId,
@@ -99,18 +101,33 @@ class TaskEditViewModel @Inject constructor(
         _state.value = _state.value.copy(recurrenceInterval = value.coerceIn(1, 365))
     }
     fun onDueChange(value: Long?) {
-        // A reminder is pinned to the due time: moving the due date moves it; clearing it removes it.
-        val reminderOn = _state.value.reminderAt != null
-        _state.value = _state.value.copy(
+        // The reminder tracks the due time minus its lead offset; moving or clearing the due date
+        // moves or clears it.
+        val s = _state.value
+        val reminderOn = s.reminderAt != null
+        _state.value = s.copy(
             dueAt = value,
-            reminderAt = if (value != null && reminderOn) value else null,
+            reminderAt = reminderAt(value, reminderOn, s.reminderLeadMinutes),
         )
     }
 
     fun setReminderEnabled(enabled: Boolean) {
-        val due = _state.value.dueAt
-        _state.value = _state.value.copy(reminderAt = if (enabled && due != null) due else null)
+        val s = _state.value
+        _state.value = s.copy(reminderAt = reminderAt(s.dueAt, enabled, s.reminderLeadMinutes))
     }
+
+    fun onReminderLeadChange(minutes: Int) {
+        val s = _state.value
+        val reminderOn = s.reminderAt != null
+        _state.value = s.copy(
+            reminderLeadMinutes = minutes,
+            reminderAt = reminderAt(s.dueAt, reminderOn, minutes),
+        )
+    }
+
+    /** The absolute reminder time, or null when there is no due date or the reminder is off. */
+    private fun reminderAt(dueAt: Long?, enabled: Boolean, leadMinutes: Int): Long? =
+        if (enabled && dueAt != null) dueAt - leadMinutes * 60_000L else null
 
     fun addSubtask(title: String) {
         if (title.isBlank()) return
@@ -154,6 +171,7 @@ class TaskEditViewModel @Inject constructor(
                 priority = s.priority,
                 dueAt = s.dueAt,
                 reminderAt = s.reminderAt,
+                reminderLeadMinutes = s.reminderLeadMinutes,
                 recurrence = if (s.dueAt != null) s.recurrence else RecurrenceRule.NONE,
                 recurrenceInterval = s.recurrenceInterval,
             )

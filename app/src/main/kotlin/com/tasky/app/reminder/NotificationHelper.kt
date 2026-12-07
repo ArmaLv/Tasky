@@ -40,6 +40,18 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        // A distinct action keeps this PendingIntent from colliding with the alarm's.
+        val snoozeIntent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_SNOOZE
+            putExtra(ReminderReceiver.EXTRA_TASK_ID, taskId)
+        }
+        val snoozePending = PendingIntent.getBroadcast(
+            context,
+            taskId.toInt(),
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(context.getString(R.string.app_name))
@@ -48,6 +60,7 @@ object NotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
+            .addAction(0, context.getString(R.string.reminder_action_snooze), snoozePending)
             .build()
 
         // POST_NOTIFICATIONS may be absent; posting is a no-op without it.

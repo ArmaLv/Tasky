@@ -31,6 +31,8 @@ data class Task(
     val dueAt: Long? = null,
     /** Reminder fire time as epoch millis, or null if no reminder. */
     val reminderAt: Long? = null,
+    /** How many minutes before [dueAt] the reminder fires; 0 means at the due time. */
+    val reminderLeadMinutes: Int = 0,
     /** How this task repeats; NONE means it does not. */
     val recurrence: RecurrenceRule = RecurrenceRule.NONE,
     /** Repeat every N units of [recurrence] (e.g. every 2 weeks). */
