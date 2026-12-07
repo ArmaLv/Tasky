@@ -12,6 +12,7 @@ import com.tasky.app.data.model.nextOccurrence
 import com.tasky.app.data.model.TaskWithProgress
 import com.tasky.app.data.model.TaskWithSubtasks
 import com.tasky.app.reminder.ReminderScheduler
+import com.tasky.app.widget.WidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,6 +23,7 @@ class TaskRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val subtaskDao: SubtaskDao,
     private val reminderScheduler: ReminderScheduler,
+    private val widgetUpdater: WidgetUpdater,
 ) : TaskRepository {
 
     override fun observeLists(): Flow<List<ListWithCount>> = listDao.observeListsWithCounts()
@@ -41,6 +43,7 @@ class TaskRepositoryImpl @Inject constructor(
         // Cancel reminders for every task in the list before the cascade delete removes them.
         taskDao.getTasksForList(list.id).forEach { reminderScheduler.cancel(it.id) }
         listDao.delete(list)
+        widgetUpdater.update()
     }
 
     override suspend fun reorderLists(orderedIds: List<Long>) {
@@ -73,6 +76,7 @@ class TaskRepositoryImpl @Inject constructor(
         } else {
             reminderScheduler.cancel(id)
         }
+        widgetUpdater.update()
         return id
     }
 
@@ -93,6 +97,7 @@ class TaskRepositoryImpl @Inject constructor(
             taskDao.update(advanced)
             if (nextReminder != null) reminderScheduler.schedule(advanced)
             else reminderScheduler.cancel(task.id)
+            widgetUpdater.update()
             return
         }
 
@@ -102,15 +107,18 @@ class TaskRepositoryImpl @Inject constructor(
         } else if (task.reminderAt != null) {
             reminderScheduler.schedule(task.copy(isDone = false))
         }
+        widgetUpdater.update()
     }
 
     override suspend fun deleteTask(task: Task) {
         reminderScheduler.cancel(task.id)
         taskDao.delete(task)
+        widgetUpdater.update()
     }
 
     override suspend fun reorderTasks(orderedIds: List<Long>) {
         orderedIds.forEachIndexed { index, id -> taskDao.setPosition(id, index) }
+        widgetUpdater.update()
     }
 
     override suspend fun snapshotTask(id: Long): TaskWithSubtasks? =
@@ -123,6 +131,7 @@ class TaskRepositoryImpl @Inject constructor(
         if (snapshot.task.reminderAt != null && !snapshot.task.isDone) {
             reminderScheduler.schedule(snapshot.task)
         }
+        widgetUpdater.update()
     }
 
     override suspend fun addSubtask(taskId: Long, title: String): Long {
@@ -149,5 +158,6 @@ class TaskRepositoryImpl @Inject constructor(
         val snoozed = task.copy(reminderAt = untilMillis)
         taskDao.update(snoozed)
         reminderScheduler.schedule(snoozed)
+        widgetUpdater.update()
     }
 }

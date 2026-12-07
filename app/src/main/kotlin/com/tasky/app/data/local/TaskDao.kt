@@ -10,6 +10,7 @@ import androidx.room.Update
 import com.tasky.app.data.model.Task
 import com.tasky.app.data.model.TaskWithProgress
 import com.tasky.app.data.model.TaskWithSubtasks
+import com.tasky.app.data.model.WidgetTask
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -57,6 +58,17 @@ interface TaskDao {
 
     @Query("SELECT * FROM tasks WHERE reminderAt IS NOT NULL AND isDone = 0")
     suspend fun getTasksWithPendingReminders(): List<Task>
+
+    @Query(
+        """
+        SELECT t.id AS id, t.title AS title, t.dueAt AS dueAt, l.name AS listName
+        FROM tasks t JOIN lists l ON l.id = t.listId
+        WHERE t.isDone = 0
+        ORDER BY (t.dueAt IS NULL) ASC, t.dueAt ASC, t.position ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getUpcomingTasks(limit: Int): List<WidgetTask>
 
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE listId = :listId")
     suspend fun nextPosition(listId: Long): Int

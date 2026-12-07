@@ -14,6 +14,7 @@ work = "2.9.1"
 hiltWork = "1.2.0"
 coroutines = "1.9.0"
 reorderable = "2.4.3"
+glance = "1.1.0"
 
 # Test
 junit = "4.13.2"
@@ -55,6 +56,8 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
+androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 
 # Test libs
 junit = { group = "junit", name = "junit", version.ref = "junit" }
