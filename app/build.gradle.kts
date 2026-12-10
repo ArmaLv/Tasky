@@ -73,6 +73,8 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig.VERSION_NAME is read by the in-app update checker.
+        buildConfig = true
     }
 
     packaging {
@@ -122,6 +124,8 @@ dependencies {
 
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
+
+    implementation(libs.androidx.datastore.preferences)
 
     // Unit tests
     testImplementation(libs.junit)

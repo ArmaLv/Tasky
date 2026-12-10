@@ -2,13 +2,12 @@ package com.tasky.app.ui.tasks
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,10 +15,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +41,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -50,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tasky.app.data.model.TaskWithProgress
@@ -68,10 +75,15 @@ fun TasksScreen(
     viewModel: TasksViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val otherLists by viewModel.otherLists.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var sortMenuOpen by remember { mutableStateOf(false) }
     var completedExpanded by rememberSaveable { mutableStateOf(false) }
+    var showMoveDialog by remember { mutableStateOf(false) }
+
+    // While selecting, the system back gesture cancels the selection instead of leaving the screen.
+    BackHandler(enabled = state.selecting) { viewModel.clearSelection() }
 
     // Local, mutable copy of the active tasks so drag-reorder can update order live; it is
     // re-synced whenever the persisted order changes.
@@ -89,44 +101,70 @@ fun TasksScreen(
         }
     }
 
+    fun deleteSelectedWithUndo() {
+        val count = state.selectedIds.size
+        viewModel.deleteSelected()
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = if (count == 1) "Task deleted" else "$count tasks deleted",
+                actionLabel = "Undo",
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoDeleteBatch()
+        }
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(state.listName) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    Box {
-                        IconButton(onClick = { sortMenuOpen = true }) {
-                            Icon(Icons.Outlined.Sort, contentDescription = "Sort")
+            if (state.selecting) {
+                SelectionTopBar(
+                    count = state.selectedIds.size,
+                    onClose = { viewModel.clearSelection() },
+                    onComplete = { viewModel.completeSelected(done = true) },
+                    onMove = { showMoveDialog = true },
+                    onDelete = { deleteSelectedWithUndo() },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(state.listName) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                         }
-                        DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                            TaskSort.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    leadingIcon = {
-                                        RadioButton(
-                                            selected = option == state.sort,
-                                            onClick = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        viewModel.setSort(option)
-                                        sortMenuOpen = false
-                                    },
-                                )
+                    },
+                    actions = {
+                        if (state.active.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.selectAll(state.active.map { it.task.id }) }) {
+                                Icon(Icons.Outlined.Checklist, contentDescription = "Select tasks")
                             }
                         }
-                    }
-                },
-            )
+                        Box {
+                            IconButton(onClick = { sortMenuOpen = true }) {
+                                Icon(Icons.Outlined.Sort, contentDescription = "Sort")
+                            }
+                            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                                TaskSort.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.label) },
+                                        leadingIcon = {
+                                            RadioButton(selected = option == state.sort, onClick = null)
+                                        },
+                                        onClick = {
+                                            viewModel.setSort(option)
+                                            sortMenuOpen = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddTask) {
-                Icon(Icons.Outlined.Add, contentDescription = "Add task")
+            if (!state.selecting) {
+                FloatingActionButton(onClick = onAddTask) {
+                    Icon(Icons.Outlined.Add, contentDescription = "Add task")
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -142,36 +180,41 @@ fun TasksScreen(
             LazyColumn(
                 state = lazyListState,
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    top = 8.dp, bottom = 96.dp,
-                ),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 96.dp),
             ) {
                 items(activeItems, key = { it.task.id }) { item ->
                     ReorderableItem(reorderableState, key = item.task.id) { isDragging ->
-                        SwipeableTaskRow(
-                            item = item,
-                            dragHandle = Modifier.longPressDraggableHandle(
-                                enabled = state.sort == TaskSort.MANUAL,
-                                onDragStopped = {
-                                    viewModel.reorderTasks(activeItems.map { it.task.id })
-                                },
-                            ),
-                            dragging = isDragging,
-                            onToggleDone = { done -> viewModel.toggleDone(item.task, done) },
-                            onClick = { onOpenTask(item.task.id) },
-                            onDelete = {
-                                viewModel.deleteTask(item.task)
-                                scope.launch {
-                                    val result = snackbarHostState.showSnackbar(
-                                        message = "Task deleted",
-                                        actionLabel = "Undo",
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) {
-                                        viewModel.undoDelete()
+                        if (state.selecting) {
+                            SelectableTaskRow(
+                                item = item,
+                                selected = item.task.id in state.selectedIds,
+                                onToggle = { viewModel.toggleSelection(item.task.id) },
+                            )
+                        } else {
+                            SwipeableTaskRow(
+                                item = item,
+                                dragHandle = Modifier.longPressDraggableHandle(
+                                    enabled = state.sort == TaskSort.MANUAL,
+                                    onDragStopped = {
+                                        viewModel.reorderTasks(activeItems.map { it.task.id })
+                                    },
+                                ),
+                                dragging = isDragging,
+                                onToggleDone = { done -> viewModel.toggleDone(item.task, done) },
+                                onClick = { onOpenTask(item.task.id) },
+                                onLongClick = { viewModel.startSelection(item.task.id) },
+                                onDelete = {
+                                    viewModel.deleteTask(item.task)
+                                    scope.launch {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = "Task deleted",
+                                            actionLabel = "Undo",
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -202,15 +245,79 @@ fun TasksScreen(
                     if (completedExpanded) {
                         items(state.completed, key = { it.task.id }) { item ->
                             Box(modifier = Modifier.clickable { onOpenTask(item.task.id) }) {
-                                TaskRow(
-                                    item = item,
-                                    onToggleDone = { done -> viewModel.toggleDone(item.task, done) },
-                                )
+                                TaskRow(item = item, onToggleDone = { done -> viewModel.toggleDone(item.task, done) })
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    if (showMoveDialog) {
+        MoveToListDialog(
+            lists = otherLists.filter { it.id != viewModel.listId },
+            onDismiss = { showMoveDialog = false },
+            onPick = { targetId ->
+                showMoveDialog = false
+                viewModel.moveSelected(targetId)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    onClose: () -> Unit,
+    onComplete: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text("$count selected") },
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Outlined.Close, contentDescription = "Cancel selection")
+            }
+        },
+        actions = {
+            IconButton(onClick = onComplete, enabled = count > 0) {
+                Icon(Icons.Outlined.DoneAll, contentDescription = "Mark done")
+            }
+            IconButton(onClick = onMove, enabled = count > 0) {
+                Icon(Icons.Outlined.DriveFileMove, contentDescription = "Move to list")
+            }
+            IconButton(onClick = onDelete, enabled = count > 0) {
+                Icon(Icons.Outlined.Delete, contentDescription = "Delete")
+            }
+        },
+    )
+}
+
+@Composable
+private fun SelectableTaskRow(
+    item: TaskWithProgress,
+    selected: Boolean,
+    onToggle: () -> Unit,
+) {
+    val background = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(background)
+            .clickable { onToggle() }
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = selected, onCheckedChange = { onToggle() })
+        Box(modifier = Modifier.weight(1f)) {
+            TaskRow(item = item, onToggleDone = { /* disabled in selection mode */ })
         }
     }
 }
@@ -221,6 +328,7 @@ private fun SwipeableTaskRow(
     item: TaskWithProgress,
     onToggleDone: (Boolean) -> Unit,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onDelete: () -> Unit,
     dragHandle: Modifier = Modifier,
     dragging: Boolean = false,
@@ -240,9 +348,7 @@ private fun SwipeableTaskRow(
         state = dismissState,
         backgroundContent = {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
@@ -261,9 +367,51 @@ private fun SwipeableTaskRow(
         Box(
             modifier = dragHandle
                 .background(background)
-                .clickable { onClick() },
+                .combinedClickableCompat(onClick = onClick, onLongClick = onLongClick),
         ) {
             TaskRow(item = item, onToggleDone = onToggleDone)
         }
     }
+}
+
+/** Small wrapper so the long-press (enter selection) and tap (open) gestures share one modifier. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableCompat(
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+): Modifier = this.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+
+@Composable
+private fun MoveToListDialog(
+    lists: List<com.tasky.app.data.model.ListWithCount>,
+    onDismiss: () -> Unit,
+    onPick: (Long) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Move to list") },
+        text = {
+            if (lists.isEmpty()) {
+                Text("There are no other lists to move these tasks to.")
+            } else {
+                androidx.compose.foundation.layout.Column {
+                    lists.forEach { list ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(list.id) }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(list.name)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }

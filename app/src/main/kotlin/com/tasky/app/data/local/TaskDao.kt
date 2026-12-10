@@ -36,7 +36,8 @@ interface TaskDao {
                (SELECT COUNT(*) FROM subtasks s WHERE s.taskId = t.id) AS subtaskTotal,
                (SELECT COUNT(*) FROM subtasks s WHERE s.taskId = t.id AND s.isDone = 1) AS subtaskDone
         FROM tasks t
-        WHERE t.title LIKE '%' || :query || '%' OR t.notes LIKE '%' || :query || '%'
+        WHERE t.title LIKE '%' || :query || '%' ESCAPE '\'
+           OR t.notes LIKE '%' || :query || '%' ESCAPE '\'
         ORDER BY t.isDone ASC, t.createdAt DESC
         """
     )
@@ -82,12 +83,24 @@ interface TaskDao {
     @Query("UPDATE tasks SET isDone = :done, completedAt = :completedAt WHERE id = :id")
     suspend fun setDone(id: Long, done: Boolean, completedAt: Long?)
 
+    @Query("UPDATE tasks SET isDone = :done, completedAt = :completedAt WHERE id IN (:ids)")
+    suspend fun setDoneForIds(ids: List<Long>, done: Boolean, completedAt: Long?)
+
     @Query("UPDATE tasks SET position = :position WHERE id = :id")
     suspend fun setPosition(id: Long, position: Int)
+
+    @Query("UPDATE tasks SET listId = :listId, position = :position WHERE id = :id")
+    suspend fun moveToList(id: Long, listId: Long, position: Int)
 
     @Delete
     suspend fun delete(task: Task)
 
+    @Query("SELECT * FROM tasks WHERE id IN (:ids)")
+    suspend fun getTasksByIds(ids: List<Long>): List<Task>
+
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM tasks WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 }

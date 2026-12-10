@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.tasky.app.data.local.ListDao
 import com.tasky.app.data.local.SubtaskDao
 import com.tasky.app.data.local.TaskDao
+import com.tasky.app.data.local.Transactor
 import com.tasky.app.data.model.ListWithCount
 import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.data.model.Subtask
@@ -32,7 +33,9 @@ class TaskRepositoryImplTest {
         scheduler = RecordingScheduler()
         taskDao = FakeTaskDao()
         subtaskDao = FakeSubtaskDao()
-        repository = TaskRepositoryImpl(FakeListDao(), taskDao, subtaskDao, scheduler, NoopWidgetUpdater())
+        repository = TaskRepositoryImpl(
+            ImmediateTransactor(), FakeListDao(), taskDao, subtaskDao, scheduler, NoopWidgetUpdater(),
+        )
     }
 
     @Test
@@ -118,6 +121,42 @@ class TaskRepositoryImplTest {
     }
 
     @Test
+    fun `moveTasks reassigns listId and appends positions in the target list`() = runTest {
+        val a = repository.upsertTask(Task(listId = 1, title = "A"))
+        val b = repository.upsertTask(Task(listId = 1, title = "B"))
+        // An existing task in the target list so new positions append after it.
+        repository.upsertTask(Task(listId = 2, title = "Existing"))
+        repository.moveTasks(listOf(a, b), targetListId = 2)
+        assertThat(taskDao.store.getValue(a).listId).isEqualTo(2L)
+        assertThat(taskDao.store.getValue(b).listId).isEqualTo(2L)
+        assertThat(taskDao.store.getValue(a).position).isEqualTo(1)
+        assertThat(taskDao.store.getValue(b).position).isEqualTo(2)
+    }
+
+    @Test
+    fun `completeTasks marks several done and cancels their reminders`() = runTest {
+        val a = repository.upsertTask(Task(listId = 1, title = "A", reminderAt = 9_999_999_999))
+        val b = repository.upsertTask(Task(listId = 1, title = "B", reminderAt = 9_999_999_999))
+        repository.completeTasks(listOf(a, b), done = true)
+        assertThat(taskDao.store.getValue(a).isDone).isTrue()
+        assertThat(taskDao.store.getValue(b).isDone).isTrue()
+        assertThat(scheduler.cancelled).containsAtLeast(a, b)
+    }
+
+    @Test
+    fun `deleteTasks then restoreTasks round-trips through a snapshot`() = runTest {
+        val a = repository.upsertTask(Task(listId = 1, title = "A"))
+        val b = repository.upsertTask(Task(listId = 1, title = "B"))
+        val snapshot = repository.snapshotTasks(listOf(a, b))
+        repository.deleteTasks(listOf(a, b))
+        assertThat(taskDao.store).doesNotContainKey(a)
+        assertThat(taskDao.store).doesNotContainKey(b)
+        repository.restoreTasks(snapshot)
+        assertThat(taskDao.store).containsKey(a)
+        assertThat(taskDao.store).containsKey(b)
+    }
+
+    @Test
     fun `restore re-inserts the task and its subtasks`() = runTest {
         val snapshot = TaskWithSubtasks(
             task = Task(id = 42, listId = 1, title = "Party"),
@@ -142,6 +181,11 @@ private class RecordingScheduler : ReminderScheduler {
 
 private class NoopWidgetUpdater : WidgetUpdater {
     override suspend fun update() = Unit
+}
+
+/** Runs transaction blocks inline; no real database in unit tests. */
+private class ImmediateTransactor : Transactor {
+    override suspend operator fun <R> invoke(block: suspend () -> R): R = block()
 }
 
 private class FakeTaskDao : TaskDao {
@@ -189,13 +233,25 @@ private class FakeTaskDao : TaskDao {
         store[id]?.let { store[id] = it.copy(isDone = done, completedAt = completedAt) }
     }
 
+    override suspend fun setDoneForIds(ids: List<Long>, done: Boolean, completedAt: Long?) {
+        ids.forEach { setDone(it, done, completedAt) }
+    }
+
     override suspend fun setPosition(id: Long, position: Int) {
         store[id]?.let { store[id] = it.copy(position = position) }
     }
 
+    override suspend fun moveToList(id: Long, listId: Long, position: Int) {
+        store[id]?.let { store[id] = it.copy(listId = listId, position = position) }
+    }
+
     override suspend fun delete(task: Task) { store.remove(task.id) }
 
+    override suspend fun getTasksByIds(ids: List<Long>): List<Task> = ids.mapNotNull { store[it] }
+
     override suspend fun deleteById(id: Long) { store.remove(id) }
+
+    override suspend fun deleteByIds(ids: List<Long>) { ids.forEach { store.remove(it) } }
 }
 
 private class FakeSubtaskDao : SubtaskDao {

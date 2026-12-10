@@ -3,6 +3,7 @@ package com.tasky.app.ui.navigation
 object Destinations {
     const val LISTS = "lists"
     const val SEARCH = "search"
+    const val SETTINGS = "settings"
 
     // tasks/{listId}
     const val TASKS = "tasks"

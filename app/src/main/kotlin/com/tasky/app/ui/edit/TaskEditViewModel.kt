@@ -8,6 +8,7 @@ import com.tasky.app.data.model.Priority
 import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.data.model.Subtask
 import com.tasky.app.data.model.Task
+import com.tasky.app.data.prefs.PreferencesRepository
 import com.tasky.app.data.repo.TaskRepository
 import com.tasky.app.ui.navigation.Destinations
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -46,6 +47,7 @@ data class TaskEditUiState(
 @HiltViewModel
 class TaskEditViewModel @Inject constructor(
     private val repository: TaskRepository,
+    private val preferences: PreferencesRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -62,6 +64,12 @@ class TaskEditViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val lists = repository.observeLists().first()
+            if (taskId == 0L) {
+                // Pre-fill a new task's reminder lead time from the user's default.
+                _state.value = _state.value.copy(
+                    reminderLeadMinutes = preferences.preferences.first().defaultReminderLeadMinutes,
+                )
+            }
             if (taskId != 0L) {
                 repository.observeTask(taskId).first()?.let { tws ->
                     originalSubtaskIds.addAll(tws.subtasks.map { it.id })

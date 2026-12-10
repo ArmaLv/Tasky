@@ -29,6 +29,21 @@ interface TaskRepository {
     /** Persist a new task ordering within a list; [orderedIds] is the tasks top-to-bottom. */
     suspend fun reorderTasks(orderedIds: List<Long>)
 
+    /** Marks several tasks done/undone at once (does not advance recurring tasks). */
+    suspend fun completeTasks(ids: List<Long>, done: Boolean)
+
+    /** Moves several tasks to the end of [targetListId]. */
+    suspend fun moveTasks(ids: List<Long>, targetListId: Long)
+
+    /** Captures several tasks and their subtasks so a bulk delete can be undone. */
+    suspend fun snapshotTasks(ids: List<Long>): List<TaskWithSubtasks>
+
+    /** Re-inserts tasks and subtasks captured by [snapshotTasks]. */
+    suspend fun restoreTasks(snapshots: List<TaskWithSubtasks>)
+
+    /** Permanently deletes several tasks and cancels their reminders. */
+    suspend fun deleteTasks(ids: List<Long>)
+
     /** Captures a task and its subtasks so a swipe-delete can be undone. */
     suspend fun snapshotTask(id: Long): TaskWithSubtasks?
 

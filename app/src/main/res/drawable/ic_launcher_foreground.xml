@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive-icon foreground. The artwork is a 72x72 design (the adaptive-icon
+  "safe zone") centered in the 108x108 canvas via an 18dp translate on each axis.
+  A single flat white fill is used so the same drawable also works as the
+  <monochrome> layer for themed (Material You) launcher icons.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- A rounded checklist mark centered in the 108dp adaptive canvas. -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M42,54 L49,61 L67,43"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="5"
-        android:pathData="M38,36 h32 a4,4 0 0 1 4,4 v28 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 v-28 a4,4 0 0 1 4,-4 z" />
+    <group
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M36.051,20.347 L38.586,17.811 C38.731,17.667 38.965,17.667 39.11,17.811 L59.016,37.717 C59.161,37.862 59.161,38.097 59.016,38.241 L53.505,43.752 C53.36,43.897 53.126,43.897 52.981,43.752 L52.116,42.887 C51.971,42.742 51.971,42.508 52.116,42.363 L53.164,41.315 C54.084,40.395 54.084,38.903 53.164,37.983 L49.298,34.118 C49.154,33.973 48.919,33.973 48.775,34.118 L29.474,53.418 C28.303,54.59 26.403,54.59 25.231,53.418 L12.984,41.171 C12.839,41.026 12.839,40.792 12.984,40.647 L16.504,37.127 C16.648,36.983 16.883,36.983 17.027,37.127 L25.231,45.332 C26.403,46.503 28.303,46.503 29.474,45.332 L44.731,30.075 C44.876,29.93 44.876,29.696 44.731,29.551 L36.051,20.871 C35.906,20.726 35.906,20.492 36.051,20.347 Z" />
+    </group>
 </vector>

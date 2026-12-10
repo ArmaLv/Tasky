@@ -5,8 +5,10 @@ import androidx.room.Room
 import com.tasky.app.data.local.ListDao
 import com.tasky.app.data.local.SubtaskDao
 import com.tasky.app.data.local.TaskDao
+import com.tasky.app.data.local.RoomTransactor
 import com.tasky.app.data.local.TaskyDatabase
 import com.tasky.app.data.local.TaskyMigrations
+import com.tasky.app.data.local.Transactor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,6 +26,10 @@ object DatabaseModule {
         Room.databaseBuilder(context, TaskyDatabase::class.java, TaskyDatabase.NAME)
             .addMigrations(*TaskyMigrations.ALL)
             .build()
+
+    @Provides
+    @Singleton
+    fun provideTransactor(db: TaskyDatabase): Transactor = RoomTransactor(db)
 
     @Provides
     fun provideListDao(db: TaskyDatabase): ListDao = db.listDao()

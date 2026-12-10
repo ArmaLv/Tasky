@@ -3,6 +3,7 @@ package com.tasky.app.data.repo
 import com.tasky.app.data.local.ListDao
 import com.tasky.app.data.local.SubtaskDao
 import com.tasky.app.data.local.TaskDao
+import com.tasky.app.data.local.Transactor
 import com.tasky.app.data.model.ListWithCount
 import com.tasky.app.data.model.Subtask
 import com.tasky.app.data.model.RecurrenceRule
@@ -19,12 +20,17 @@ import javax.inject.Singleton
 
 @Singleton
 class TaskRepositoryImpl @Inject constructor(
+    private val transaction: Transactor,
     private val listDao: ListDao,
     private val taskDao: TaskDao,
     private val subtaskDao: SubtaskDao,
     private val reminderScheduler: ReminderScheduler,
     private val widgetUpdater: WidgetUpdater,
 ) : TaskRepository {
+
+    /** Escapes LIKE wildcards so a query containing % or _ matches those characters literally. */
+    private fun escapeLike(query: String): String =
+        query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     override fun observeLists(): Flow<List<ListWithCount>> = listDao.observeListsWithCounts()
 
@@ -47,14 +53,17 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     override suspend fun reorderLists(orderedIds: List<Long>) {
-        orderedIds.forEachIndexed { index, id -> listDao.setPosition(id, index) }
+        // One transaction instead of N independent writes.
+        transaction {
+            orderedIds.forEachIndexed { index, id -> listDao.setPosition(id, index) }
+        }
     }
 
     override fun observeTasks(listId: Long): Flow<List<TaskWithProgress>> =
         taskDao.observeTasksForList(listId)
 
     override fun searchTasks(query: String): Flow<List<TaskWithProgress>> =
-        taskDao.searchTasks(query.trim())
+        taskDao.searchTasks(escapeLike(query.trim()))
 
     override fun observeTask(id: Long): Flow<TaskWithSubtasks?> =
         taskDao.observeTaskWithSubtasks(id)
@@ -117,7 +126,53 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     override suspend fun reorderTasks(orderedIds: List<Long>) {
-        orderedIds.forEachIndexed { index, id -> taskDao.setPosition(id, index) }
+        transaction {
+            orderedIds.forEachIndexed { index, id -> taskDao.setPosition(id, index) }
+        }
+        widgetUpdater.update()
+    }
+
+    override suspend fun completeTasks(ids: List<Long>, done: Boolean) {
+        if (ids.isEmpty()) return
+        taskDao.setDoneForIds(ids, done, if (done) System.currentTimeMillis() else null)
+        // Completed tasks no longer fire reminders; bulk-complete does not roll recurring
+        // tasks forward (use the single-task toggle for that).
+        if (done) ids.forEach { reminderScheduler.cancel(it) }
+        widgetUpdater.update()
+    }
+
+    override suspend fun moveTasks(ids: List<Long>, targetListId: Long) {
+        if (ids.isEmpty()) return
+        transaction {
+            var position = taskDao.nextPosition(targetListId)
+            ids.forEach { id -> taskDao.moveToList(id, targetListId, position++) }
+        }
+        widgetUpdater.update()
+    }
+
+    override suspend fun snapshotTasks(ids: List<Long>): List<TaskWithSubtasks> =
+        ids.mapNotNull { taskDao.getTaskWithSubtasks(it) }
+
+    override suspend fun restoreTasks(snapshots: List<TaskWithSubtasks>) {
+        if (snapshots.isEmpty()) return
+        transaction {
+            snapshots.forEach { snapshot ->
+                taskDao.insert(snapshot.task)
+                snapshot.subtasks.forEach { subtaskDao.insert(it) }
+            }
+        }
+        snapshots.forEach { snapshot ->
+            if (snapshot.task.reminderAt != null && !snapshot.task.isDone) {
+                reminderScheduler.schedule(snapshot.task)
+            }
+        }
+        widgetUpdater.update()
+    }
+
+    override suspend fun deleteTasks(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.forEach { reminderScheduler.cancel(it) }
+        taskDao.deleteByIds(ids)
         widgetUpdater.update()
     }
 

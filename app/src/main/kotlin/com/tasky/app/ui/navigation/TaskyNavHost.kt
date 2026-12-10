@@ -9,6 +9,7 @@ import androidx.navigation.navArgument
 import com.tasky.app.ui.edit.TaskEditScreen
 import com.tasky.app.ui.lists.ListsScreen
 import com.tasky.app.ui.search.SearchScreen
+import com.tasky.app.ui.settings.SettingsScreen
 import com.tasky.app.ui.tasks.TasksScreen
 
 @Composable
@@ -21,7 +22,12 @@ fun TaskyNavHost() {
             ListsScreen(
                 onOpenList = { listId -> navController.navigate(Destinations.tasks(listId)) },
                 onOpenSearch = { navController.navigate(Destinations.SEARCH) },
+                onOpenSettings = { navController.navigate(Destinations.SETTINGS) },
             )
+        }
+
+        composable(Destinations.SETTINGS) {
+            SettingsScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Destinations.SEARCH) {
