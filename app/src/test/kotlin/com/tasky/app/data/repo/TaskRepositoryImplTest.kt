@@ -12,9 +12,7 @@ import com.tasky.app.data.model.Task
 import com.tasky.app.data.model.TaskList
 import com.tasky.app.data.model.TaskWithProgress
 import com.tasky.app.data.model.TaskWithSubtasks
-import com.tasky.app.data.model.WidgetTask
 import com.tasky.app.reminder.ReminderScheduler
-import com.tasky.app.widget.WidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -34,7 +32,7 @@ class TaskRepositoryImplTest {
         taskDao = FakeTaskDao()
         subtaskDao = FakeSubtaskDao()
         repository = TaskRepositoryImpl(
-            ImmediateTransactor(), FakeListDao(), taskDao, subtaskDao, scheduler, NoopWidgetUpdater(),
+            ImmediateTransactor(), FakeListDao(), taskDao, subtaskDao, scheduler,
         )
     }
 
@@ -179,10 +177,6 @@ private class RecordingScheduler : ReminderScheduler {
     override fun cancel(taskId: Long) { cancelled.add(taskId) }
 }
 
-private class NoopWidgetUpdater : WidgetUpdater {
-    override suspend fun update() = Unit
-}
-
 /** Runs transaction blocks inline; no real database in unit tests. */
 private class ImmediateTransactor : Transactor {
     override suspend operator fun <R> invoke(block: suspend () -> R): R = block()
@@ -211,12 +205,6 @@ private class FakeTaskDao : TaskDao {
 
     override suspend fun getTasksWithPendingReminders(): List<Task> =
         store.values.filter { it.reminderAt != null && !it.isDone }
-
-    override suspend fun getUpcomingTasks(limit: Int): List<WidgetTask> =
-        store.values.filter { !it.isDone }
-            .sortedWith(compareBy({ it.dueAt == null }, { it.dueAt ?: Long.MAX_VALUE }, { it.position }))
-            .take(limit)
-            .map { WidgetTask(it.id, it.title, it.dueAt, "") }
 
     override suspend fun nextPosition(listId: Long): Int =
         store.values.filter { it.listId == listId }.maxOfOrNull { it.position + 1 } ?: 0

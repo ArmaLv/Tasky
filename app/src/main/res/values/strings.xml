@@ -3,5 +3,4 @@
     <string name="reminder_channel_name">Task reminders</string>
     <string name="reminder_channel_description">Notifications for tasks that are due</string>
     <string name="reminder_action_snooze">Snooze 10 min</string>
-    <string name="widget_description">Your upcoming tasks</string>
 </resources>
