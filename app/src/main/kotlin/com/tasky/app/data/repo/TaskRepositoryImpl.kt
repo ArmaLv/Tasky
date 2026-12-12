@@ -39,8 +39,8 @@ class TaskRepositoryImpl @Inject constructor(
         return listDao.insert(TaskList(name = name.trim(), colorSeed = colorSeed, position = position))
     }
 
-    override suspend fun renameList(list: TaskList, newName: String) {
-        listDao.update(list.copy(name = newName.trim()))
+    override suspend fun renameList(list: TaskList, newName: String, colorSeed: Int) {
+        listDao.update(list.copy(name = newName.trim(), colorSeed = colorSeed))
     }
 
     override suspend fun deleteList(list: TaskList) {

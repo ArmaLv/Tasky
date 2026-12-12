@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -167,8 +168,8 @@ fun ListsScreen(
             initialName = list.name,
             initialColor = list.colorSeed,
             onDismiss = { renaming = null },
-            onConfirm = { name, _ ->
-                viewModel.renameList(list, name)
+            onConfirm = { name, color ->
+                viewModel.renameList(list, name, color)
                 renaming = null
             },
         )
@@ -206,7 +207,7 @@ private fun ListCard(
 
     Card(
         onClick = onClick,
-        modifier = dragHandle,
+        modifier = dragHandle.fillMaxHeight(),
         colors = CardDefaults.cardColors(
             containerColor = if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest
             else MaterialTheme.colorScheme.surfaceContainerHigh,

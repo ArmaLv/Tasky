@@ -13,7 +13,7 @@ interface TaskRepository {
     fun observeLists(): Flow<List<ListWithCount>>
     fun observeList(id: Long): Flow<TaskList?>
     suspend fun createList(name: String, colorSeed: Int): Long
-    suspend fun renameList(list: TaskList, newName: String)
+    suspend fun renameList(list: TaskList, newName: String, colorSeed: Int = list.colorSeed)
     suspend fun deleteList(list: TaskList)
     /** Persist a new list ordering; [orderedIds] is the lists top-to-bottom. */
     suspend fun reorderLists(orderedIds: List<Long>)

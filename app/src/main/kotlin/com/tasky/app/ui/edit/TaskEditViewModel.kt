@@ -61,6 +61,9 @@ class TaskEditViewModel @Inject constructor(
     private val _state = MutableStateFlow(TaskEditUiState(isNew = taskId == 0L, listId = initialListId))
     val state: StateFlow<TaskEditUiState> = _state.asStateFlow()
 
+    /** Snapshot of the editable fields as last loaded/saved, for detecting unsaved edits. */
+    private var baseline: TaskEditUiState = _state.value
+
     init {
         viewModelScope.launch {
             val lists = repository.observeLists().first()
@@ -91,7 +94,24 @@ class TaskEditViewModel @Inject constructor(
                 }
             }
             _state.value = _state.value.copy(availableLists = lists, loaded = true)
+            baseline = _state.value
         }
+    }
+
+    /** True when the user has edited a field since the task was loaded (or last saved). */
+    fun hasUnsavedChanges(): Boolean {
+        val b = baseline
+        val s = _state.value
+        return b.title != s.title ||
+            b.notes != s.notes ||
+            b.priority != s.priority ||
+            b.dueAt != s.dueAt ||
+            b.reminderAt != s.reminderAt ||
+            b.reminderLeadMinutes != s.reminderLeadMinutes ||
+            b.recurrence != s.recurrence ||
+            b.recurrenceInterval != s.recurrenceInterval ||
+            b.listId != s.listId ||
+            b.subtasks != s.subtasks
     }
 
     fun onTitleChange(value: String) { _state.value = _state.value.copy(title = value) }

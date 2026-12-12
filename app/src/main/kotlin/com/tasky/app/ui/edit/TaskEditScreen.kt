@@ -2,6 +2,7 @@ package com.tasky.app.ui.edit
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,7 @@ import com.tasky.app.data.model.Priority
 import com.tasky.app.data.model.RecurrenceRule
 import com.tasky.app.ui.util.DueDate
 import java.util.Calendar
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +71,12 @@ fun TaskEditScreen(
     var showTimePicker by remember { mutableStateOf(false) }
     var pendingDateMillis by remember { mutableStateOf<Long?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+
+    val attemptExit: () -> Unit = {
+        if (viewModel.hasUnsavedChanges()) showDiscardConfirm = true else onDone()
+    }
+    BackHandler(enabled = true) { attemptExit() }
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -79,7 +87,7 @@ fun TaskEditScreen(
             TopAppBar(
                 title = { Text(if (state.isNew) "New task" else "Edit task") },
                 navigationIcon = {
-                    IconButton(onClick = onDone) {
+                    IconButton(onClick = attemptExit) {
                         Icon(Icons.Outlined.Close, contentDescription = "Cancel")
                     }
                 },
@@ -241,8 +249,17 @@ fun TaskEditScreen(
     }
 
     if (showDatePicker) {
+        // The picker interprets its initial value as UTC midnight, so map the local due day
+        // to UTC midnight to highlight the correct day.
+        val local = Calendar.getInstance().apply {
+            timeInMillis = state.dueAt ?: System.currentTimeMillis()
+        }
+        val initialUtcMillis = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+        }.timeInMillis
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = state.dueAt ?: System.currentTimeMillis(),
+            initialSelectedDateMillis = initialUtcMillis,
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
@@ -277,8 +294,15 @@ fun TaskEditScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val base = pendingDateMillis ?: System.currentTimeMillis()
-                    val result = Calendar.getInstance().apply {
+                    // DatePicker reports the selected day as UTC midnight; read the calendar
+                    // day in UTC and re-apply it in the local zone so the date doesn't shift.
+                    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                         timeInMillis = base
+                    }
+                    val result = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, utc.get(Calendar.YEAR))
+                        set(Calendar.MONTH, utc.get(Calendar.MONTH))
+                        set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
                         set(Calendar.HOUR_OF_DAY, timeState.hour)
                         set(Calendar.MINUTE, timeState.minute)
                         set(Calendar.SECOND, 0)
@@ -290,6 +314,23 @@ fun TaskEditScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text("Discard changes?") },
+            text = { Text("You have unsaved changes. If you leave now, they'll be lost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    onDone()
+                }) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) { Text("Keep editing") }
             },
         )
     }

@@ -33,9 +33,9 @@ class ListsViewModel @Inject constructor(
         viewModelScope.launch { repository.createList(name, colorSeed) }
     }
 
-    fun renameList(list: TaskList, newName: String) {
+    fun renameList(list: TaskList, newName: String, colorSeed: Int = list.colorSeed) {
         if (newName.isBlank()) return
-        viewModelScope.launch { repository.renameList(list, newName) }
+        viewModelScope.launch { repository.renameList(list, newName, colorSeed) }
     }
 
     fun deleteList(list: TaskList) {
