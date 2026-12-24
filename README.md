@@ -4,14 +4,21 @@ A native Android app for capturing the things you need to buy and the things you
 Organize tasks into color coded lists, set due dates and reminders, flag priorities, and break
 work down into subtasks. Built with Kotlin and Jetpack Compose, with full Material You theming.
 
+## Screenshots
+
+| Lists | Tasks | Edit task | Subtasks |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/lists.png" width="240" alt="Lists screen with two color coded lists"> | <img src="docs/screenshots/tasks.png" width="240" alt="Tasks in the Shop list"> | <img src="docs/screenshots/edit.png" width="240" alt="Editing a task with a due date and reminder"> | <img src="docs/screenshots/subtasks.png" width="240" alt="Editing a task with subtasks"> |
+
 ## Features
 
 - **Multiple lists.** Create named, color coded lists such as Groceries, Work, or Home. Each task
   belongs to one list.
 - **Rich tasks.** A task can have a title, notes, a priority (Low, Normal, High), a due date and
   time, a reminder, and checkable subtasks.
-- **Reminders.** Get a notification at a task's due time. Reminders are rescheduled automatically
-  after a device reboot.
+- **Reminders.** Get a notification at a task's due time or ahead of it, and snooze it from the
+  notification. Reminders are rescheduled automatically after a device reboot.
+- **Repeating tasks.** Repeat a task daily, weekly, monthly, or yearly, at any interval.
 - **Material You.** On Android 12 and above the color scheme is derived from the device wallpaper
   (dynamic color). A tuned brand palette is used as a fallback on older versions. Light and dark
   themes are both supported.
@@ -19,6 +26,10 @@ work down into subtasks. Built with Kotlin and Jetpack Compose, with full Materi
   its subtasks. Sort by your own order, due date, priority, or name. Completed tasks collapse into
   their own section.
 - **Search.** Find tasks across every list by title or notes.
+- **Bulk actions.** Select several tasks to complete, move, or delete them together.
+- **Drag to reorder.** Long press to rearrange lists, or tasks when sorted by your own order.
+- **Settings.** Choose the theme, toggle dynamic color, and set the default reminder lead time.
+- **In-app updates.** Check for a new GitHub release and install it from Settings.
 
 ## Tech stack
 
@@ -155,13 +166,13 @@ builds are unaffected.
 
 ```
 app/src/main/kotlin/com/tasky/app/
-  data/        Room entities, DAOs, the database, and the repository
+  data/        Room entities, DAOs, the database, the repository, and preferences
   di/          Hilt modules
   reminder/    Reminder scheduling, notifications, and receivers
-  ui/          Compose screens (lists, tasks, edit, search), theme, and shared components
+  ui/          Compose screens (lists, tasks, edit, search, settings), theme, and shared components
+  update/      Release check and in-app update install
 ```
 
 ## License
 
-No license has been set yet. Until a LICENSE file is added, the default copyright terms apply
-and reuse is not granted.
+Released under the [MIT License](LICENSE).

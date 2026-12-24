@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -307,19 +306,12 @@ private fun SelectableTaskRow(
     } else {
         MaterialTheme.colorScheme.surface
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(background)
-            .clickable { onToggle() }
-            .padding(start = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = selected, onCheckedChange = { onToggle() })
-        Box(modifier = Modifier.weight(1f)) {
-            TaskRow(item = item, onToggleDone = { /* disabled in selection mode */ })
-        }
-    }
+    TaskRow(
+        item = item,
+        checked = selected,
+        onToggleDone = { onToggle() },
+        modifier = Modifier.background(background).clickable { onToggle() },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -349,7 +341,12 @@ private fun SwipeableTaskRow(
         backgroundContent = {
             Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                contentAlignment = Alignment.CenterEnd,
+                // Keep the icon on the edge the row is being swiped away from.
+                contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
+                    Alignment.CenterStart
+                } else {
+                    Alignment.CenterEnd
+                },
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Delete,

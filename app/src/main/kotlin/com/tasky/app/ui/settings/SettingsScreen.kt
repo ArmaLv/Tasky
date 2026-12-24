@@ -7,10 +7,14 @@ import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tasky.app.data.prefs.ThemeMode
 import com.tasky.app.update.UpdateChecker
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -81,6 +85,7 @@ fun SettingsScreen(
                             selected = prefs.themeMode == mode,
                             onClick = { viewModel.setThemeMode(mode) },
                         )
+                        .heightIn(min = 64.dp)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -112,11 +117,11 @@ fun SettingsScreen(
             )
             Text(
                 text = "Pre-fills how early a new task's reminder fires before it's due.",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -205,7 +210,7 @@ private fun UpdateSection(
             }
             UpdateUiState.Checking -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp))
+                    CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp).size(24.dp))
                     Text("Checking…")
                 }
             }
@@ -242,7 +247,7 @@ private fun UpdateSection(
             }
             UpdateUiState.Downloading -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp))
+                    CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp).size(24.dp))
                     Text("Downloading…")
                 }
             }
@@ -284,6 +289,7 @@ private fun SettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -314,6 +320,7 @@ private fun SettingSwitch(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
+            .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

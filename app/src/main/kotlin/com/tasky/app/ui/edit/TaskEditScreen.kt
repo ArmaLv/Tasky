@@ -6,11 +6,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -109,7 +110,7 @@ fun TaskEditScreen(
             modifier = Modifier
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             OutlinedTextField(
@@ -134,16 +135,18 @@ fun TaskEditScreen(
                 onSelect = viewModel::onListChange,
             )
 
-            Text("Priority", style = MaterialTheme.typography.labelLarge)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val options = listOf(Priority.LOW, Priority.NORMAL, Priority.HIGH)
-                options.forEachIndexed { index, priority ->
-                    SegmentedButton(
-                        selected = state.priority == priority,
-                        onClick = { viewModel.onPriorityChange(priority) },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    ) {
-                        Text(priority.name.lowercase().replaceFirstChar { it.uppercase() })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Priority", style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    val options = listOf(Priority.LOW, Priority.NORMAL, Priority.HIGH)
+                    options.forEachIndexed { index, priority ->
+                        SegmentedButton(
+                            selected = state.priority == priority,
+                            onClick = { viewModel.onPriorityChange(priority) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                        ) {
+                            Text(priority.name.lowercase().replaceFirstChar { it.uppercase() })
+                        }
                     }
                 }
             }
@@ -219,32 +222,34 @@ fun TaskEditScreen(
             }
 
             // Subtasks
-            Text("Subtasks", style = MaterialTheme.typography.labelLarge)
-            state.subtasks.forEachIndexed { index, subtask ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = subtask.isDone,
-                        onCheckedChange = { viewModel.toggleSubtask(index, it) },
-                    )
-                    OutlinedTextField(
-                        value = subtask.title,
-                        onValueChange = { viewModel.editSubtaskTitle(index, it) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        textStyle = if (subtask.isDone) {
-                            MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.LineThrough)
-                        } else {
-                            MaterialTheme.typography.bodyLarge
-                        },
-                    )
-                    IconButton(onClick = { viewModel.removeSubtask(index) }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Remove subtask")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Subtasks", style = MaterialTheme.typography.labelLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.subtasks.forEachIndexed { index, subtask ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = subtask.isDone,
+                                onCheckedChange = { viewModel.toggleSubtask(index, it) },
+                            )
+                            OutlinedTextField(
+                                value = subtask.title,
+                                onValueChange = { viewModel.editSubtaskTitle(index, it) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                textStyle = if (subtask.isDone) {
+                                    MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.LineThrough)
+                                } else {
+                                    MaterialTheme.typography.bodyLarge
+                                },
+                            )
+                            IconButton(onClick = { viewModel.removeSubtask(index) }) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Remove subtask")
+                            }
+                        }
                     }
+                    AddSubtaskField(onAdd = viewModel::addSubtask)
                 }
             }
-            AddSubtaskField(onAdd = viewModel::addSubtask)
-
-            Box(modifier = Modifier.padding(bottom = 24.dp))
         }
     }
 
@@ -452,62 +457,64 @@ private fun RecurrenceField(
     onRecurrenceChange: (RecurrenceRule) -> Unit,
     onIntervalChange: (Int) -> Unit,
 ) {
-    Text("Repeat", style = MaterialTheme.typography.labelLarge)
-    var expanded by remember { mutableStateOf(false) }
-    val options = RecurrenceRule.entries
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Repeat", style = MaterialTheme.typography.labelLarge)
+        var expanded by remember { mutableStateOf(false) }
+        val options = RecurrenceRule.entries
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-    ) {
-        OutlinedTextField(
-            value = recurrence.label,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Frequency") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(
+        ExposedDropdownMenuBox(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
+            onExpandedChange = { expanded = it },
         ) {
-            options.forEach { rule ->
-                DropdownMenuItem(
-                    text = { Text(rule.label) },
-                    onClick = {
-                        onRecurrenceChange(rule)
-                        expanded = false
-                    },
-                )
+            OutlinedTextField(
+                value = recurrence.label,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Frequency") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                options.forEach { rule ->
+                    DropdownMenuItem(
+                        text = { Text(rule.label) },
+                        onClick = {
+                            onRecurrenceChange(rule)
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
-    }
 
-    if (recurrence != RecurrenceRule.NONE) {
-        val unit = when (recurrence) {
-            RecurrenceRule.DAILY -> "day"
-            RecurrenceRule.WEEKLY -> "week"
-            RecurrenceRule.MONTHLY -> "month"
-            RecurrenceRule.YEARLY -> "year"
-            RecurrenceRule.NONE -> ""
-        }
-        val plural = if (interval == 1) unit else unit + "s"
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Every", style = MaterialTheme.typography.bodyLarge)
-            IconButton(
-                onClick = { onIntervalChange(interval - 1) },
-                enabled = interval > 1,
-            ) { Text("-", style = MaterialTheme.typography.titleLarge) }
-            Text(
-                text = "$interval $plural",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            IconButton(onClick = { onIntervalChange(interval + 1) }) {
-                Text("+", style = MaterialTheme.typography.titleLarge)
+        if (recurrence != RecurrenceRule.NONE) {
+            val unit = when (recurrence) {
+                RecurrenceRule.DAILY -> "day"
+                RecurrenceRule.WEEKLY -> "week"
+                RecurrenceRule.MONTHLY -> "month"
+                RecurrenceRule.YEARLY -> "year"
+                RecurrenceRule.NONE -> ""
+            }
+            val plural = if (interval == 1) unit else unit + "s"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Every", style = MaterialTheme.typography.bodyLarge)
+                IconButton(
+                    onClick = { onIntervalChange(interval - 1) },
+                    enabled = interval > 1,
+                ) { Text("-", style = MaterialTheme.typography.titleLarge) }
+                Text(
+                    text = "$interval $plural",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                IconButton(onClick = { onIntervalChange(interval + 1) }) {
+                    Text("+", style = MaterialTheme.typography.titleLarge)
+                }
             }
         }
     }
@@ -517,6 +524,7 @@ private fun RecurrenceField(
 private fun AddSubtaskField(onAdd: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(modifier = Modifier.width(48.dp)) // Lines up with the fields beside checkboxes.
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
